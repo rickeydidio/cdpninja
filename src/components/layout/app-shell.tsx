@@ -7,7 +7,8 @@ import { Header } from "./header"
 import { Sidebar } from "./sidebar"
 import { Toaster } from "sonner"
 
-const INACTIVITY_TIMEOUT = 30 * 60 * 1000 // 30 minutes
+const INACTIVITY_TIMEOUT =
+  (parseInt(process.env.NEXT_PUBLIC_SESSION_TIMEOUT_MINUTES || "30", 10)) * 60 * 1000
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const mode = useAppStore((s) => s.mode)

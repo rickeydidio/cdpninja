@@ -59,7 +59,7 @@ export function SyncCreator() {
             hightouchSyncId: result.syncId,
           })
         },
-        1200
+        parseInt(process.env.NEXT_PUBLIC_BULK_DELAY_MS || "1200", 10)
       )
 
       if (!controller.signal.aborted) {
