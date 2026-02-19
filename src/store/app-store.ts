@@ -11,6 +11,6 @@ interface AppStore {
 export const useAppStore = create<AppStore>((set) => ({
   mode: 'hightouch',
   activeSection: 'event-forwarding',
-  setMode: (mode) => set({ mode }),
+  setMode: (mode) => set({ mode, activeSection: mode === 'segment' ? 'protocols' : 'event-forwarding' }),
   setActiveSection: (section) => set({ activeSection: section }),
 }))
