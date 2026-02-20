@@ -18,6 +18,7 @@ const DATA_TYPES: { value: SchemaPropertyType; label: string }[] = [
   { value: "boolean", label: "Boolean" },
   { value: "array", label: "Array" },
   { value: "object", label: "Object" },
+  { value: "enum", label: "Enum" },
 ]
 
 export function PropertyEditor({ properties, onChange }: PropertyEditorProps) {
@@ -34,6 +35,8 @@ export function PropertyEditor({ properties, onChange }: PropertyEditorProps) {
 
   const updateProperty = (id: string, updates: Partial<ContractPropertyDef>) => {
     onChange(properties.map((p) => (p.id === id ? { ...p, ...updates } : p)))
+    // Auto-expand when switching to enum so user sees the values field
+    if (updates.type === "enum") setExpandedId(id)
   }
 
   return (
@@ -113,19 +116,22 @@ export function PropertyEditor({ properties, onChange }: PropertyEditorProps) {
                 />
               </div>
 
-              {/* Enum values */}
-              <div className="space-y-1">
-                <label className="text-[11px] font-medium text-muted-foreground">
-                  Enum Values <span className="text-muted-foreground font-normal">(comma-separated)</span>
-                </label>
-                <input
-                  type="text"
-                  value={prop.enumValues}
-                  onChange={(e) => updateProperty(prop.id, { enumValues: e.target.value })}
-                  placeholder="e.g. active, inactive, pending"
-                  className="w-full rounded-md border border-input bg-background px-2 py-1.5 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
-                />
-              </div>
+              {/* Enum values – only shown when data type is "enum" */}
+              {prop.type === "enum" && (
+                <div className="space-y-1">
+                  <label className="text-[11px] font-medium text-muted-foreground">
+                    Enum Values <span className="text-destructive">*</span>{" "}
+                    <span className="text-muted-foreground font-normal">(comma-separated)</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={prop.enumValues}
+                    onChange={(e) => updateProperty(prop.id, { enumValues: e.target.value })}
+                    placeholder="e.g. active, inactive, pending"
+                    className="w-full rounded-md border border-input bg-background px-2 py-1.5 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+                  />
+                </div>
+              )}
 
               {/* Type-specific fields */}
               {prop.type === "string" && (

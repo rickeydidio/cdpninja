@@ -93,7 +93,7 @@ export type ContractEventType = "track" | "page" | "identify" | "screen" | "grou
 
 export type ViolationAction = "ALLOW_EVENT" | "BLOCK_EVENT" | "SAMPLE_EVENT"
 
-export type SchemaPropertyType = "string" | "number" | "integer" | "boolean" | "array" | "object"
+export type SchemaPropertyType = "string" | "number" | "integer" | "boolean" | "array" | "object" | "enum"
 
 /** A single property in the event schema (UI-friendly representation) */
 export interface ContractPropertyDef {

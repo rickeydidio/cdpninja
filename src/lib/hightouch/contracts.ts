@@ -12,21 +12,22 @@ import type {
  * Convert a UI-friendly property definition to a JSON Schema property object.
  */
 function propertyDefToSchema(prop: ContractPropertyDef): Record<string, unknown> {
-  const schema: Record<string, unknown> = { type: prop.type }
-
-  if (prop.description.trim()) {
-    schema.description = prop.description.trim()
-  }
-
-  // Enum values (comma-separated → array)
-  if (prop.enumValues.trim()) {
+  // Enum type: output { enum: [...] } without a type field
+  if (prop.type === "enum") {
+    const schema: Record<string, unknown> = {}
+    if (prop.description.trim()) schema.description = prop.description.trim()
     const values = prop.enumValues
       .split(",")
       .map((v) => v.trim())
       .filter(Boolean)
-    if (values.length > 0) {
-      schema.enum = values
-    }
+    schema.enum = values.length > 0 ? values : []
+    return schema
+  }
+
+  const schema: Record<string, unknown> = { type: prop.type }
+
+  if (prop.description.trim()) {
+    schema.description = prop.description.trim()
   }
 
   // String-specific validations
@@ -106,10 +107,12 @@ function schemaToPropertyDef(
   isRequired: boolean,
   index: number
 ): ContractPropertyDef {
+  // Detect enum: if schema has enum but no type, treat as "enum" data type
+  const isEnum = Array.isArray(schema.enum) && !schema.type
   return {
     id: `prop-${Date.now()}-${index}`,
     name,
-    type: (schema.type as ContractPropertyDef["type"]) || "string",
+    type: isEnum ? "enum" : ((schema.type as ContractPropertyDef["type"]) || "string"),
     required: isRequired,
     description: (schema.description as string) || "",
     enumValues: Array.isArray(schema.enum) ? schema.enum.join(", ") : "",
