@@ -50,7 +50,7 @@ export function Sidebar() {
             >
               <Icon className="h-4 w-4" />
               {item.label}
-              {(item.id === "contracts" || item.id === "protocols") && (
+              {item.id === "protocols" && (
                 <span className="ml-auto rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
                   Soon
                 </span>

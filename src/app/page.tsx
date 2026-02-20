@@ -2,6 +2,7 @@
 
 import { useAppStore } from "@/store/app-store"
 import { SyncCreator } from "@/components/event-forwarding/sync-creator"
+import { ContractManager } from "@/components/contracts/contract-manager"
 
 export default function Home() {
   const activeSection = useAppStore((s) => s.activeSection)
@@ -9,7 +10,7 @@ export default function Home() {
   return (
     <>
       {activeSection === "event-forwarding" && <SyncCreator />}
-      {activeSection === "contracts" && <ComingSoon label="Hightouch Contracts" />}
+      {activeSection === "contracts" && <ContractManager />}
       {activeSection === "protocols" && <ComingSoon label="Segment Protocols" />}
     </>
   )
