@@ -1,0 +1,71 @@
+import { NextRequest, NextResponse } from "next/server"
+
+const HIGHTOUCH_CONTRACTS_URL = "https://api.hightouch.com/api/v1/events/contracts"
+
+function buildHeaders(credentials: { htCookie: string; htjsUserId: string; workspaceId: string }) {
+  return {
+    "Content-Type": "application/json",
+    "Cookie": `ht_x=${credentials.htCookie}; htjs_user_id=${credentials.htjsUserId}`,
+    "x-workspace-id": credentials.workspaceId,
+    "Origin": "https://app.hightouch.com",
+    "Referer": "https://app.hightouch.com/",
+  }
+}
+
+/** GET  /api/hightouch/contracts  →  List Event Contracts */
+export async function GET(request: NextRequest) {
+  try {
+    const htCookie = request.headers.get("x-ht-cookie") ?? ""
+    const htjsUserId = request.headers.get("x-ht-user-id") ?? ""
+    const workspaceId = request.headers.get("x-ht-workspace-id") ?? ""
+
+    if (!htCookie || !htjsUserId || !workspaceId) {
+      return NextResponse.json({ error: "Missing Hightouch credentials" }, { status: 400 })
+    }
+
+    const response = await fetch(HIGHTOUCH_CONTRACTS_URL, {
+      method: "GET",
+      headers: buildHeaders({ htCookie, htjsUserId, workspaceId }),
+    })
+
+    const data = await response.json()
+    if (!response.ok) return NextResponse.json(data, { status: response.status })
+    return NextResponse.json(data)
+  } catch (error) {
+    return NextResponse.json(
+      { error: error instanceof Error ? error.message : "Proxy error" },
+      { status: 500 }
+    )
+  }
+}
+
+/** POST  /api/hightouch/contracts  →  Create an Event Contract */
+export async function POST(request: NextRequest) {
+  try {
+    const body = await request.json()
+    const { payload, credentials } = body
+
+    if (!credentials?.htCookie || !credentials?.htjsUserId || !credentials?.workspaceId) {
+      return NextResponse.json({ error: "Missing Hightouch credentials" }, { status: 400 })
+    }
+
+    if (!payload) {
+      return NextResponse.json({ error: "Missing contract payload" }, { status: 400 })
+    }
+
+    const response = await fetch(HIGHTOUCH_CONTRACTS_URL, {
+      method: "POST",
+      headers: buildHeaders(credentials),
+      body: JSON.stringify(payload),
+    })
+
+    const data = await response.json()
+    if (!response.ok) return NextResponse.json(data, { status: response.status })
+    return NextResponse.json(data)
+  } catch (error) {
+    return NextResponse.json(
+      { error: error instanceof Error ? error.message : "Proxy error" },
+      { status: 500 }
+    )
+  }
+}

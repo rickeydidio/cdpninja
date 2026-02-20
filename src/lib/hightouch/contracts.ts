@@ -1,0 +1,296 @@
+import type {
+  HightouchCredentials,
+  Contract,
+  ContractEventDef,
+  ContractPropertyDef,
+  ContractFormData,
+} from "@/types"
+
+// ── Schema conversion: UI form → Hightouch API payload ──
+
+/**
+ * Convert a UI-friendly property definition to a JSON Schema property object.
+ */
+function propertyDefToSchema(prop: ContractPropertyDef): Record<string, unknown> {
+  const schema: Record<string, unknown> = { type: prop.type }
+
+  if (prop.description.trim()) {
+    schema.description = prop.description.trim()
+  }
+
+  // Enum values (comma-separated → array)
+  if (prop.enumValues.trim()) {
+    const values = prop.enumValues
+      .split(",")
+      .map((v) => v.trim())
+      .filter(Boolean)
+    if (values.length > 0) {
+      schema.enum = values
+    }
+  }
+
+  // String-specific validations
+  if (prop.type === "string") {
+    if (prop.pattern.trim()) schema.pattern = prop.pattern.trim()
+    if (prop.minLength != null && prop.minLength > 0) schema.minLength = prop.minLength
+    if (prop.maxLength != null && prop.maxLength > 0) schema.maxLength = prop.maxLength
+  }
+
+  // Number/integer-specific validations
+  if (prop.type === "number" || prop.type === "integer") {
+    if (prop.minimum != null) schema.minimum = prop.minimum
+    if (prop.maximum != null) schema.maximum = prop.maximum
+  }
+
+  return schema
+}
+
+/**
+ * Convert a UI-friendly event definition to the API event payload format.
+ */
+function eventDefToPayload(event: ContractEventDef) {
+  const requiredFields = event.properties
+    .filter((p) => p.required && p.name.trim())
+    .map((p) => p.name.trim())
+
+  const properties: Record<string, Record<string, unknown>> = {}
+  for (const prop of event.properties) {
+    if (!prop.name.trim()) continue
+    properties[prop.name.trim()] = propertyDefToSchema(prop)
+  }
+
+  return {
+    type: event.type,
+    name: event.name,
+    version: event.version || "default",
+    schema: {
+      type: "object" as const,
+      ...(requiredFields.length > 0 ? { required: requiredFields } : {}),
+      properties,
+      description: event.description || "",
+    },
+    onSchemaViolation: event.onSchemaViolation,
+    onUndeclaredFields: event.onUndeclaredFields,
+  }
+}
+
+/**
+ * Convert the full form data to the Hightouch API create/update payload.
+ */
+export function formDataToPayload(form: ContractFormData) {
+  const events = form.events
+    .filter((e) => e.name.trim())
+    .map(eventDefToPayload)
+
+  const eventSourceIds = form.eventSourceIds
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean)
+
+  return {
+    name: form.name,
+    events,
+    onUndeclaredSchema: form.onUndeclaredSchema,
+    ...(eventSourceIds.length > 0 ? { eventSourceIds } : {}),
+  }
+}
+
+// ── Schema conversion: Hightouch API response → UI form ──
+
+/**
+ * Convert a JSON Schema property back to a UI-friendly property definition.
+ */
+function schemaToPropertyDef(
+  name: string,
+  schema: Record<string, unknown>,
+  isRequired: boolean,
+  index: number
+): ContractPropertyDef {
+  return {
+    id: `prop-${Date.now()}-${index}`,
+    name,
+    type: (schema.type as ContractPropertyDef["type"]) || "string",
+    required: isRequired,
+    description: (schema.description as string) || "",
+    enumValues: Array.isArray(schema.enum) ? schema.enum.join(", ") : "",
+    pattern: (schema.pattern as string) || "",
+    minLength: schema.minLength as number | undefined,
+    maxLength: schema.maxLength as number | undefined,
+    minimum: schema.minimum as number | undefined,
+    maximum: schema.maximum as number | undefined,
+  }
+}
+
+/**
+ * Convert a Hightouch API contract event to a UI-friendly event definition.
+ */
+export function contractEventToFormDef(
+  event: Contract["events"][number],
+  index: number
+): ContractEventDef {
+  const requiredSet = new Set(event.schema.required || [])
+  const properties = Object.entries(event.schema.properties || {}).map(
+    ([name, schema], i) =>
+      schemaToPropertyDef(name, schema as Record<string, unknown>, requiredSet.has(name), i)
+  )
+
+  return {
+    id: `event-${Date.now()}-${index}`,
+    type: event.type,
+    name: event.name,
+    version: event.version,
+    description: event.schema.description || "",
+    onSchemaViolation: event.onSchemaViolation,
+    onUndeclaredFields: event.onUndeclaredFields,
+    properties,
+  }
+}
+
+// ── API client functions ──
+
+function credentialHeaders(credentials: HightouchCredentials) {
+  return {
+    "x-ht-cookie": credentials.htCookie,
+    "x-ht-user-id": credentials.htjsUserId,
+    "x-ht-workspace-id": credentials.workspaceId,
+  }
+}
+
+/** List all event contracts in the workspace. */
+export async function listContracts(
+  credentials: HightouchCredentials
+): Promise<{ success: boolean; contracts?: Contract[]; error?: string }> {
+  try {
+    const response = await fetch("/api/hightouch/contracts", {
+      method: "GET",
+      headers: credentialHeaders(credentials),
+    })
+
+    if (!response.ok) {
+      const text = await response.text()
+      return { success: false, error: `HTTP ${response.status}: ${text}` }
+    }
+
+    const data = await response.json()
+    // The API may return { data: [...] } or an array directly
+    const contracts = Array.isArray(data) ? data : data.data ?? []
+    return { success: true, contracts }
+  } catch (err) {
+    return { success: false, error: err instanceof Error ? err.message : "Unknown error" }
+  }
+}
+
+/** Get a single contract by ID. */
+export async function getContract(
+  contractId: string,
+  credentials: HightouchCredentials
+): Promise<{ success: boolean; contract?: Contract; error?: string }> {
+  try {
+    const response = await fetch(`/api/hightouch/contracts/${contractId}`, {
+      method: "GET",
+      headers: credentialHeaders(credentials),
+    })
+
+    if (!response.ok) {
+      const text = await response.text()
+      return { success: false, error: `HTTP ${response.status}: ${text}` }
+    }
+
+    const contract = await response.json()
+    return { success: true, contract }
+  } catch (err) {
+    return { success: false, error: err instanceof Error ? err.message : "Unknown error" }
+  }
+}
+
+/** Create a new event contract. */
+export async function createContract(
+  form: ContractFormData,
+  credentials: HightouchCredentials
+): Promise<{ success: boolean; contract?: Contract; error?: string }> {
+  try {
+    const payload = formDataToPayload(form)
+
+    const response = await fetch("/api/hightouch/contracts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ payload, credentials }),
+    })
+
+    if (!response.ok) {
+      const text = await response.text()
+      return { success: false, error: `HTTP ${response.status}: ${text}` }
+    }
+
+    const contract = await response.json()
+    return { success: true, contract }
+  } catch (err) {
+    return { success: false, error: err instanceof Error ? err.message : "Unknown error" }
+  }
+}
+
+/** Update an existing event contract. */
+export async function updateContract(
+  contractId: string,
+  form: ContractFormData,
+  credentials: HightouchCredentials
+): Promise<{ success: boolean; contract?: Contract; error?: string }> {
+  try {
+    const payload = formDataToPayload(form)
+
+    const response = await fetch(`/api/hightouch/contracts/${contractId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ payload, credentials }),
+    })
+
+    if (!response.ok) {
+      const text = await response.text()
+      return { success: false, error: `HTTP ${response.status}: ${text}` }
+    }
+
+    const contract = await response.json()
+    return { success: true, contract }
+  } catch (err) {
+    return { success: false, error: err instanceof Error ? err.message : "Unknown error" }
+  }
+}
+
+// ── Helpers ──
+
+/** Create an empty property definition for the form. */
+export function createEmptyProperty(index: number): ContractPropertyDef {
+  return {
+    id: `prop-${Date.now()}-${index}`,
+    name: "",
+    type: "string",
+    required: false,
+    description: "",
+    enumValues: "",
+    pattern: "",
+  }
+}
+
+/** Create an empty event definition for the form. */
+export function createEmptyEvent(): ContractEventDef {
+  return {
+    id: `event-${Date.now()}`,
+    type: "track",
+    name: "",
+    version: "default",
+    description: "",
+    onSchemaViolation: "ALLOW_EVENT",
+    onUndeclaredFields: "ALLOW_EVENT",
+    properties: Array.from({ length: 5 }, (_, i) => createEmptyProperty(i)),
+  }
+}
+
+/** Create default form data for a new contract. */
+export function createDefaultFormData(): ContractFormData {
+  return {
+    name: "",
+    onUndeclaredSchema: "ALLOW_EVENT",
+    eventSourceIds: "",
+    events: [createEmptyEvent()],
+  }
+}

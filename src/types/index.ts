@@ -86,3 +86,88 @@ export interface GraphQLSyncPayload {
   slug: string
   configuration: Record<string, unknown>
 }
+
+// ── Contract types ──
+
+export type ContractEventType = "track" | "page" | "identify" | "screen" | "group"
+
+export type ViolationAction = "ALLOW_EVENT" | "BLOCK_EVENT" | "SAMPLE_EVENT"
+
+export type SchemaPropertyType = "string" | "number" | "integer" | "boolean" | "array" | "object"
+
+/** A single property in the event schema (UI-friendly representation) */
+export interface ContractPropertyDef {
+  id: string
+  name: string
+  type: SchemaPropertyType
+  required: boolean
+  description: string
+  enumValues: string        // comma-separated enum values
+  pattern: string           // regex pattern (string type)
+  minLength?: number        // string min length
+  maxLength?: number        // string max length
+  minimum?: number          // number/integer min
+  maximum?: number          // number/integer max
+}
+
+/** A contract event as returned by the Hightouch API */
+export interface ContractEvent {
+  type: ContractEventType
+  name: string
+  slug: string
+  version: string
+  schema: {
+    type: "object"
+    required?: string[]
+    properties: Record<string, Record<string, unknown>>
+    description?: string
+  }
+  onSchemaViolation: ViolationAction
+  onUndeclaredFields: ViolationAction
+}
+
+/** An event source reference within a contract */
+export interface ContractEventSource {
+  id: string
+  name: string
+}
+
+/** The full contract object from the Hightouch API */
+export interface Contract {
+  id: string
+  name: string
+  slug: string
+  workspaceId: number
+  events: ContractEvent[]
+  onUndeclaredSchema: ViolationAction
+  eventSources: ContractEventSource[]
+  createdAt: string
+  updatedAt: string
+}
+
+/** UI-friendly event definition for the form */
+export interface ContractEventDef {
+  id: string
+  type: ContractEventType
+  name: string
+  version: string
+  description: string
+  onSchemaViolation: ViolationAction
+  onUndeclaredFields: ViolationAction
+  properties: ContractPropertyDef[]
+}
+
+/** Form data for creating/updating a contract */
+export interface ContractFormData {
+  name: string
+  onUndeclaredSchema: ViolationAction
+  eventSourceIds: string
+  events: ContractEventDef[]
+}
+
+/** Result tracking for contract API operations */
+export interface ContractResult {
+  contractId?: string
+  status: "idle" | "loading" | "success" | "error"
+  error?: string
+}
