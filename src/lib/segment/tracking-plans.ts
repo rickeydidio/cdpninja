@@ -17,17 +17,17 @@ import type {
  */
 function propertyDefToSchema(prop: ContractPropertyDef): Record<string, unknown> {
   if (prop.type === "enum") {
-    const schema: Record<string, unknown> = {}
-    if (prop.description.trim()) schema.description = prop.description.trim()
     const values = prop.enumValues
       .split(",")
       .map((v) => v.trim())
       .filter(Boolean)
-    if (prop.nullable) {
-      schema.enum = values.length > 0 ? [...values, null] : [null]
-    } else {
-      schema.enum = values.length > 0 ? values : []
+    const schema: Record<string, unknown> = {
+      type: prop.nullable ? ["string", "null"] : "string",
+      enum: prop.nullable
+        ? (values.length > 0 ? [...values, null] : [null])
+        : (values.length > 0 ? values : []),
     }
+    if (prop.description.trim()) schema.description = prop.description.trim()
     return schema
   }
 
@@ -124,7 +124,7 @@ function schemaToPropertyDef(
   isRequired: boolean,
   index: number
 ): ContractPropertyDef {
-  const isEnum = Array.isArray(schema.enum) && !schema.type
+  const isEnum = Array.isArray(schema.enum)
 
   let nullable = false
   let resolvedType: SchemaPropertyType = "string"

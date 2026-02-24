@@ -64,8 +64,9 @@ export function RulePropertyEditor({ properties, onChange, ruleType }: RulePrope
 
   return (
     <div className="space-y-2">
-      <div className="grid grid-cols-[1fr_110px_50px_50px_auto_auto] gap-2 text-xs text-muted-foreground px-1">
+      <div className="grid grid-cols-[1fr_1fr_110px_50px_50px_auto_auto] gap-2 text-xs text-muted-foreground px-1">
         <div>{fieldLabel} Name</div>
+        <div>Description</div>
         <div>Data Type</div>
         <div className="text-center">Req</div>
         <div className="text-center">Null</div>
@@ -75,12 +76,19 @@ export function RulePropertyEditor({ properties, onChange, ruleType }: RulePrope
 
       {properties.map((prop) => (
         <div key={prop.id} className="rounded-md border border-border bg-background">
-          <div className="grid grid-cols-[1fr_110px_50px_50px_auto_auto] gap-2 items-center px-2 py-1.5">
+          <div className="grid grid-cols-[1fr_1fr_110px_50px_50px_auto_auto] gap-2 items-center px-2 py-1.5">
             <input
               type="text"
               value={prop.name}
               onChange={(e) => updateProperty(prop.id, { name: e.target.value })}
               placeholder={isTraitBased ? "e.g. email" : "e.g. revenue"}
+              className="rounded-md border border-input bg-background px-2 py-1.5 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+            />
+            <input
+              type="text"
+              value={prop.description}
+              onChange={(e) => updateProperty(prop.id, { description: e.target.value })}
+              placeholder={`Describe this ${fieldLabel.toLowerCase()}...`}
               className="rounded-md border border-input bg-background px-2 py-1.5 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
             />
             <select
@@ -134,17 +142,6 @@ export function RulePropertyEditor({ properties, onChange, ruleType }: RulePrope
 
           {expandedId === prop.id && (
             <div className="border-t border-border px-3 py-3 space-y-3 animate-ninja-appear">
-              <div className="space-y-1">
-                <label className="text-[11px] font-medium text-muted-foreground">Description</label>
-                <input
-                  type="text"
-                  value={prop.description}
-                  onChange={(e) => updateProperty(prop.id, { description: e.target.value })}
-                  placeholder={`Describe this ${fieldLabel.toLowerCase()}...`}
-                  className="w-full rounded-md border border-input bg-background px-2 py-1.5 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
-                />
-              </div>
-
               {prop.type === "enum" && (
                 <div className="space-y-1">
                   <label className="text-[11px] font-medium text-muted-foreground">
