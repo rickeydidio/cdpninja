@@ -9,10 +9,16 @@ import { Shield, ShieldOff } from "lucide-react"
 
 export function Header() {
   const mode = useAppStore((s) => s.mode)
-  const hasHT = useCredentialStore((s) => s.hasHightouchCredentials())
+  const activeSection = useAppStore((s) => s.activeSection)
+  const hasHTCookie = useCredentialStore((s) => s.hasHightouchCookieCredentials())
+  const hasHTApiKey = useCredentialStore((s) => s.hasHightouchApiKeyCredentials())
   const hasSeg = useCredentialStore((s) => s.hasSegmentCredentials())
 
-  const isConnected = mode === "hightouch" ? hasHT : hasSeg
+  // Check the credential relevant to the current platform + mode
+  let isConnected = false
+  if (mode === "hightouch" && activeSection === "event-forwarding") isConnected = hasHTCookie
+  else if (mode === "hightouch" && activeSection === "contracts") isConnected = hasHTApiKey
+  else if (mode === "segment") isConnected = hasSeg
 
   return (
     <header className="flex h-14 items-center justify-between border-b border-border bg-card px-6">

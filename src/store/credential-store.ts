@@ -8,6 +8,11 @@ interface CredentialStore {
   setHightouchCredentials: (creds: HightouchCredentials) => void
   setSegmentCredentials: (creds: SegmentCredentials) => void
   clearAll: () => void
+  /** True when cookie-based credentials are set (Event Forwarding / GraphQL) */
+  hasHightouchCookieCredentials: () => boolean
+  /** True when the REST API key is set (Contracts) */
+  hasHightouchApiKeyCredentials: () => boolean
+  /** True when any Hightouch credential set is complete */
   hasHightouchCredentials: () => boolean
   hasSegmentCredentials: () => boolean
   updateActivity: () => void
@@ -31,7 +36,7 @@ export const useCredentialStore = create<CredentialStore>((set, get) => ({
       lastActivity: 0,
     }),
 
-  hasHightouchCredentials: () => {
+  hasHightouchCookieCredentials: () => {
     const creds = get().hightouchCredentials
     if (!creds) return false
     return (
@@ -39,6 +44,17 @@ export const useCredentialStore = create<CredentialStore>((set, get) => ({
       creds.htjsUserId.trim() !== '' &&
       creds.workspaceId.trim() !== ''
     )
+  },
+
+  hasHightouchApiKeyCredentials: () => {
+    const creds = get().hightouchCredentials
+    if (!creds) return false
+    return creds.apiKey.trim() !== ''
+  },
+
+  hasHightouchCredentials: () => {
+    const store = get()
+    return store.hasHightouchCookieCredentials() || store.hasHightouchApiKeyCredentials()
   },
 
   hasSegmentCredentials: () => {

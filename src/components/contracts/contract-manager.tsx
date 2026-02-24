@@ -18,7 +18,7 @@ import { toast } from "sonner"
 
 export function ContractManager() {
   const credentials = useCredentialStore((s) => s.hightouchCredentials)
-  const hasCredentials = useCredentialStore((s) => s.hasHightouchCredentials())
+  const hasCredentials = useCredentialStore((s) => s.hasHightouchApiKeyCredentials())
 
   const setContracts = useContractStore((s) => s.setContracts)
   const setListStatus = useContractStore((s) => s.setListStatus)
@@ -32,13 +32,13 @@ export function ContractManager() {
 
   // Fetch contracts from API
   const handleRefresh = useCallback(async () => {
-    if (!credentials || !hasCredentials) {
-      toast.error("Enter Hightouch credentials first (click the gear icon)")
+    if (!credentials?.apiKey || !hasCredentials) {
+      toast.error("Enter your Hightouch API key first (click the gear icon)")
       return
     }
 
     setListStatus("loading")
-    const res = await listContracts(credentials)
+    const res = await listContracts(credentials.apiKey)
 
     if (res.success && res.contracts) {
       setContracts(res.contracts)
@@ -53,13 +53,13 @@ export function ContractManager() {
   // Create a new contract
   const handleCreate = useCallback(
     async (form: ContractFormData) => {
-      if (!credentials || !hasCredentials) {
-        toast.error("Enter Hightouch credentials first (click the gear icon)")
+      if (!credentials?.apiKey || !hasCredentials) {
+        toast.error("Enter your Hightouch API key first (click the gear icon)")
         return
       }
 
       setResult({ status: "loading" })
-      const res = await createContract(form, credentials)
+      const res = await createContract(form, credentials.apiKey)
 
       if (res.success) {
         setResult({ status: "success", contractId: res.contract?.id })
@@ -92,10 +92,10 @@ export function ContractManager() {
   // Update an existing contract
   const handleUpdate = useCallback(
     async (form: ContractFormData) => {
-      if (!credentials || !hasCredentials || !editingContract) return
+      if (!credentials?.apiKey || !hasCredentials || !editingContract) return
 
       setResult({ status: "loading" })
-      const res = await updateContract(editingContract.id, form, credentials)
+      const res = await updateContract(editingContract.id, form, credentials.apiKey)
 
       if (res.success) {
         setResult({ status: "success", contractId: editingContract.id })
@@ -214,7 +214,7 @@ export function ContractManager() {
       {/* Credential reminder */}
       {!hasCredentials && (
         <div className="rounded-lg border border-warning/30 bg-warning/5 px-4 py-3 text-sm text-warning">
-          Enter your Hightouch credentials (gear icon in header) to create or fetch contracts.
+          Enter your Hightouch API key (gear icon in header) to create or fetch contracts.
         </div>
       )}
     </div>

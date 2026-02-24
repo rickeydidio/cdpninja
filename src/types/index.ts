@@ -9,10 +9,24 @@ export type NavSection =
 
 // ── Credential types ──
 
+/** Cookie-based credentials for Hightouch GraphQL (Event Forwarding) */
+export interface HightouchCookieCredentials {
+  htCookie: string        // ht_x cookie value
+  htjsUserId: string      // htjs_user_id cookie value
+  workspaceId: string     // dynamic per client
+}
+
+/** API-key credential for Hightouch REST API (Contracts) */
+export interface HightouchApiKeyCredentials {
+  apiKey: string          // Hightouch REST API key (Bearer token)
+}
+
+/** Combined Hightouch credentials — GraphQL uses cookies, REST uses API key */
 export interface HightouchCredentials {
   htCookie: string        // ht_x cookie value
   htjsUserId: string      // htjs_user_id cookie value
   workspaceId: string     // dynamic per client
+  apiKey: string          // Hightouch REST API key (Bearer token)
 }
 
 export interface SegmentCredentials {
