@@ -20,11 +20,19 @@ function propertyDefToSchema(prop: ContractPropertyDef): Record<string, unknown>
       .split(",")
       .map((v) => v.trim())
       .filter(Boolean)
-    schema.enum = values.length > 0 ? values : []
+    // If nullable, include null as an enum value
+    if (prop.nullable) {
+      schema.enum = values.length > 0 ? [...values, null] : [null]
+    } else {
+      schema.enum = values.length > 0 ? values : []
+    }
     return schema
   }
 
-  const schema: Record<string, unknown> = { type: prop.type }
+  // Nullable: output type as an array e.g. ["string", "null"]
+  const schema: Record<string, unknown> = {
+    type: prop.nullable ? [prop.type, "null"] : prop.type,
+  }
 
   if (prop.description.trim()) {
     schema.description = prop.description.trim()
@@ -68,6 +76,7 @@ function eventDefToPayload(event: ContractEventDef) {
       type: "object" as const,
       ...(requiredFields.length > 0 ? { required: requiredFields } : {}),
       properties,
+      additionalProperties: event.additionalProperties,
       description: event.description || "",
     },
     onSchemaViolation: event.onSchemaViolation,
@@ -109,13 +118,36 @@ function schemaToPropertyDef(
 ): ContractPropertyDef {
   // Detect enum: if schema has enum but no type, treat as "enum" data type
   const isEnum = Array.isArray(schema.enum) && !schema.type
+
+  // Detect nullable: type could be an array like ["string", "null"], or enum could include null
+  let nullable = false
+  let resolvedType: ContractPropertyDef["type"] = "string"
+
+  if (isEnum) {
+    resolvedType = "enum"
+    // Check if null is in the enum values
+    nullable = Array.isArray(schema.enum) && schema.enum.includes(null)
+  } else if (Array.isArray(schema.type)) {
+    // Type array like ["string", "null"]
+    nullable = schema.type.includes("null")
+    resolvedType = (schema.type.find((t: string) => t !== "null") as ContractPropertyDef["type"]) || "string"
+  } else {
+    resolvedType = (schema.type as ContractPropertyDef["type"]) || "string"
+  }
+
+  // For enum values, filter out null from the displayed list
+  const enumValues = Array.isArray(schema.enum)
+    ? schema.enum.filter((v: unknown) => v !== null).join(", ")
+    : ""
+
   return {
     id: `prop-${Date.now()}-${index}`,
     name,
-    type: isEnum ? "enum" : ((schema.type as ContractPropertyDef["type"]) || "string"),
+    type: resolvedType,
     required: isRequired,
+    nullable,
     description: (schema.description as string) || "",
-    enumValues: Array.isArray(schema.enum) ? schema.enum.join(", ") : "",
+    enumValues,
     pattern: (schema.pattern as string) || "",
     minLength: schema.minLength as number | undefined,
     maxLength: schema.maxLength as number | undefined,
@@ -137,6 +169,9 @@ export function contractEventToFormDef(
       schemaToPropertyDef(name, schema as Record<string, unknown>, requiredSet.has(name), i)
   )
 
+  // Read additionalProperties from schema, default to true if not specified
+  const additionalProperties = event.schema.additionalProperties !== false
+
   return {
     id: `event-${Date.now()}-${index}`,
     type: event.type,
@@ -145,6 +180,7 @@ export function contractEventToFormDef(
     description: event.schema.description || "",
     onSchemaViolation: event.onSchemaViolation,
     onUndeclaredFields: event.onUndeclaredFields,
+    additionalProperties,
     properties,
   }
 }
@@ -268,6 +304,7 @@ export function createEmptyProperty(index: number): ContractPropertyDef {
     name: "",
     type: "string",
     required: false,
+    nullable: false,
     description: "",
     enumValues: "",
     pattern: "",
@@ -284,6 +321,7 @@ export function createEmptyEvent(): ContractEventDef {
     description: "",
     onSchemaViolation: "ALLOW_EVENT",
     onUndeclaredFields: "ALLOW_EVENT",
+    additionalProperties: true,
     properties: Array.from({ length: 5 }, (_, i) => createEmptyProperty(i)),
   }
 }

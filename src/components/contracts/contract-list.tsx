@@ -177,6 +177,9 @@ function ContractEventRow({ event }: { event: ContractEvent }) {
   const [showSchema, setShowSchema] = useState(false)
   const propCount = Object.keys(event.schema.properties || {}).length
   const reqCount = (event.schema.required || []).length
+  const isIdentify = event.type === "identify"
+  const fieldLabel = isIdentify ? "trait" : "prop"
+  const additionalProps = event.schema.additionalProperties
 
   return (
     <div className="rounded-md border border-border bg-card px-3 py-2 text-xs">
@@ -199,9 +202,14 @@ function ContractEventRow({ event }: { event: ContractEvent }) {
         </div>
         <div className="flex items-center gap-2">
           <span className="text-muted-foreground">
-            {propCount} prop{propCount !== 1 ? "s" : ""}
+            {propCount} {fieldLabel}{propCount !== 1 ? "s" : ""}
             {reqCount > 0 && `, ${reqCount} req`}
           </span>
+          {additionalProps === false && (
+            <span className="rounded-full bg-orange-500/10 text-orange-400 px-1.5 py-0.5 text-[10px] font-medium">
+              strict
+            </span>
+          )}
           <ViolationBadge action={event.onSchemaViolation} label="violation" />
           <button
             onClick={() => setShowSchema(!showSchema)}
