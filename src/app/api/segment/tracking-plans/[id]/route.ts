@@ -4,7 +4,8 @@ const SEGMENT_API_BASE = "https://api.segmentapis.com"
 
 function buildHeaders(apiToken: string) {
   return {
-    "Content-Type": "application/json",
+    "Content-Type": "application/vnd.segment.v1+json",
+    "Accept": "application/vnd.segment.v1+json, application/json",
     "Authorization": `Bearer ${apiToken}`,
   }
 }
