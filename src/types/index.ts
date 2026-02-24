@@ -174,3 +174,50 @@ export interface ContractResult {
   status: "idle" | "loading" | "success" | "error"
   error?: string
 }
+
+// ── Segment Tracking Plan types ──
+
+export type TrackingPlanRuleType = "TRACK" | "IDENTIFY" | "GROUP" | "PAGE" | "SCREEN"
+
+/** A tracking plan rule as returned by the Segment API */
+export interface TrackingPlanRule {
+  key: string
+  type: TrackingPlanRuleType
+  version: number
+  jsonSchema: Record<string, unknown>
+}
+
+/** The full tracking plan object from the Segment API */
+export interface TrackingPlan {
+  id: string
+  name: string
+  slug: string
+  description: string
+  type: string
+  createdAt: string
+  updatedAt: string
+}
+
+/** UI-friendly rule definition for the form */
+export interface TrackingPlanRuleDef {
+  id: string
+  key: string             // event name (for TRACK) or label (for IDENTIFY etc.)
+  type: TrackingPlanRuleType
+  version: number
+  description: string
+  properties: ContractPropertyDef[]  // reuse same property shape
+}
+
+/** Form data for creating/updating a tracking plan */
+export interface TrackingPlanFormData {
+  name: string
+  description: string
+  rules: TrackingPlanRuleDef[]
+}
+
+/** Result tracking for tracking plan API operations */
+export interface TrackingPlanResult {
+  trackingPlanId?: string
+  status: "idle" | "loading" | "success" | "error"
+  error?: string
+}
