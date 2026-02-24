@@ -1,5 +1,4 @@
 import type {
-  HightouchCredentials,
   Contract,
   ContractEventDef,
   ContractPropertyDef,
@@ -187,22 +186,14 @@ export function contractEventToFormDef(
 
 // ── API client functions ──
 
-function credentialHeaders(credentials: HightouchCredentials) {
-  return {
-    "x-ht-cookie": credentials.htCookie,
-    "x-ht-user-id": credentials.htjsUserId,
-    "x-ht-workspace-id": credentials.workspaceId,
-  }
-}
-
 /** List all event contracts in the workspace. */
 export async function listContracts(
-  credentials: HightouchCredentials
+  apiKey: string
 ): Promise<{ success: boolean; contracts?: Contract[]; error?: string }> {
   try {
     const response = await fetch("/api/hightouch/contracts", {
       method: "GET",
-      headers: credentialHeaders(credentials),
+      headers: { "x-ht-api-key": apiKey },
     })
 
     if (!response.ok) {
@@ -222,12 +213,12 @@ export async function listContracts(
 /** Get a single contract by ID. */
 export async function getContract(
   contractId: string,
-  credentials: HightouchCredentials
+  apiKey: string
 ): Promise<{ success: boolean; contract?: Contract; error?: string }> {
   try {
     const response = await fetch(`/api/hightouch/contracts/${contractId}`, {
       method: "GET",
-      headers: credentialHeaders(credentials),
+      headers: { "x-ht-api-key": apiKey },
     })
 
     if (!response.ok) {
@@ -245,7 +236,7 @@ export async function getContract(
 /** Create a new event contract. */
 export async function createContract(
   form: ContractFormData,
-  credentials: HightouchCredentials
+  apiKey: string
 ): Promise<{ success: boolean; contract?: Contract; error?: string }> {
   try {
     const payload = formDataToPayload(form)
@@ -253,7 +244,7 @@ export async function createContract(
     const response = await fetch("/api/hightouch/contracts", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ payload, credentials }),
+      body: JSON.stringify({ payload, apiKey }),
     })
 
     if (!response.ok) {
@@ -272,7 +263,7 @@ export async function createContract(
 export async function updateContract(
   contractId: string,
   form: ContractFormData,
-  credentials: HightouchCredentials
+  apiKey: string
 ): Promise<{ success: boolean; contract?: Contract; error?: string }> {
   try {
     const payload = formDataToPayload(form)
@@ -280,7 +271,7 @@ export async function updateContract(
     const response = await fetch(`/api/hightouch/contracts/${contractId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ payload, credentials }),
+      body: JSON.stringify({ payload, apiKey }),
     })
 
     if (!response.ok) {

@@ -6,15 +6,26 @@ import { useCredentialStore } from "@/store/credential-store"
 import { cn } from "@/lib/utils"
 import { Settings, X, Eye, EyeOff } from "lucide-react"
 
+const panelTitles: Record<string, string> = {
+  "hightouch:event-forwarding": "Hightouch — Event Forwarding Credentials",
+  "hightouch:contracts": "Hightouch — Contracts API Key",
+  "segment:protocols": "Segment Credentials",
+}
+
 export function CredentialPanel() {
   const [isOpen, setIsOpen] = useState(false)
   const mode = useAppStore((s) => s.mode)
+  const activeSection = useAppStore((s) => s.activeSection)
+
+  const panelKey = `${mode}:${activeSection}`
+  const title = panelTitles[panelKey] ?? `${mode === "hightouch" ? "Hightouch" : "Segment"} Credentials`
 
   return (
     <>
       <button
         onClick={() => setIsOpen(true)}
         className="rounded-md p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        title="Settings"
       >
         <Settings className="h-4 w-4" />
       </button>
@@ -24,9 +35,7 @@ export function CredentialPanel() {
           <div className="fixed inset-0 bg-black/50" onClick={() => setIsOpen(false)} />
           <div className="relative z-50 mt-14 mr-4 w-96 animate-ninja-appear rounded-lg border border-border bg-card p-6 shadow-xl">
             <div className="flex items-center justify-between mb-4">
-              <h2 className="text-sm font-semibold">
-                {mode === "hightouch" ? "Hightouch" : "Segment"} Credentials
-              </h2>
+              <h2 className="text-sm font-semibold">{title}</h2>
               <button
                 onClick={() => setIsOpen(false)}
                 className="rounded-md p-1 text-muted-foreground hover:text-foreground"
@@ -34,7 +43,9 @@ export function CredentialPanel() {
                 <X className="h-4 w-4" />
               </button>
             </div>
-            {mode === "hightouch" ? <HightouchForm /> : <SegmentForm />}
+            {mode === "hightouch" && activeSection === "event-forwarding" && <HightouchCookieForm />}
+            {mode === "hightouch" && activeSection === "contracts" && <HightouchApiKeyForm />}
+            {mode === "segment" && <SegmentForm />}
           </div>
         </div>
       )}
@@ -42,7 +53,8 @@ export function CredentialPanel() {
   )
 }
 
-function HightouchForm() {
+/** Cookie-based form for Event Forwarding (GraphQL) */
+function HightouchCookieForm() {
   const creds = useCredentialStore((s) => s.hightouchCredentials)
   const setCreds = useCredentialStore((s) => s.setHightouchCredentials)
   const [showCookie, setShowCookie] = useState(false)
@@ -53,6 +65,7 @@ function HightouchForm() {
       htCookie: creds?.htCookie ?? "",
       htjsUserId: creds?.htjsUserId ?? "",
       workspaceId: creds?.workspaceId ?? "",
+      apiKey: creds?.apiKey ?? "",
       [field]: value,
     })
   }
@@ -82,6 +95,40 @@ function HightouchForm() {
         secret
         show={showUserId}
         onToggleShow={() => setShowUserId(!showUserId)}
+      />
+      <p className="text-[11px] text-muted-foreground">
+        Credentials are stored in memory only and cleared on page close or 30 min inactivity.
+      </p>
+    </div>
+  )
+}
+
+/** API-key form for Contracts (REST API) */
+function HightouchApiKeyForm() {
+  const creds = useCredentialStore((s) => s.hightouchCredentials)
+  const setCreds = useCredentialStore((s) => s.setHightouchCredentials)
+  const [showKey, setShowKey] = useState(false)
+
+  const update = (field: string, value: string) => {
+    setCreds({
+      htCookie: creds?.htCookie ?? "",
+      htjsUserId: creds?.htjsUserId ?? "",
+      workspaceId: creds?.workspaceId ?? "",
+      apiKey: creds?.apiKey ?? "",
+      [field]: value,
+    })
+  }
+
+  return (
+    <div className="space-y-4">
+      <CredField
+        label="API Key"
+        value={creds?.apiKey ?? ""}
+        onChange={(v) => update("apiKey", v)}
+        placeholder="Paste Hightouch API key"
+        secret
+        show={showKey}
+        onToggleShow={() => setShowKey(!showKey)}
       />
       <p className="text-[11px] text-muted-foreground">
         Credentials are stored in memory only and cleared on page close or 30 min inactivity.

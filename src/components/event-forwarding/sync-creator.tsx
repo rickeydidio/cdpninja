@@ -19,7 +19,7 @@ export function SyncCreator() {
   const updateResult = useSyncStore((s) => s.updateResult)
   const clearSyncs = useSyncStore((s) => s.clearSyncs)
   const credentials = useCredentialStore((s) => s.hightouchCredentials)
-  const hasCredentials = useCredentialStore((s) => s.hasHightouchCredentials())
+  const hasCredentials = useCredentialStore((s) => s.hasHightouchCookieCredentials())
 
   const [activeTab, setActiveTab] = useState<"form" | "queue">("form")
   const [abortController, setAbortController] = useState<AbortController | null>(null)

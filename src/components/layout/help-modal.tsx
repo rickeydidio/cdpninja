@@ -42,11 +42,11 @@ function getHelpContent(mode: AppMode, section: NavSection): HelpContent {
         "your sources are allowed to send. Without contracts, bad data silently flows downstream and " +
         "breaks dashboards, ML models, and audience syncs. CDP Ninja lets you author contracts with a " +
         "visual schema builder (including enum types, regex patterns, and nullability), " +
-        "bulk-import/export via CSV, and push them to the Hightouch API in one shot.",
+        "bulk-import/export via CSV, and push them to the Hightouch REST API in one shot.",
       steps: [
-        "Open the Settings panel (gear icon) and enter your Hightouch credentials (Workspace ID, ht_x cookie, htjs_user_id cookie) if you haven't already.",
-        "To get cookies: Chrome → F12 → Application → Cookies → copy \"ht_x\" and \"htjs_user_id\" values from the Hightouch domain.",
-        "Click \"New Contract\" to start from scratch, or use \"Import CSV\" to load a pre-built contract definition.",
+        "Open the Settings panel (gear icon) and enter your Hightouch API key.",
+        "To create an API key: log into Hightouch → Settings → API Keys → \"Create API Key\". Give it a descriptive name and copy the generated key.",
+        "Once connected (green shield shows \"Connected\"), click \"New Contract\" to start from scratch, or use \"Import CSV\" to load a pre-built contract definition.",
         "Give the contract a name and set the \"On Undeclared Schema\" action (Allow, Block, or Sample) — this controls what happens when an event arrives that isn't defined in the contract.",
         "Add events: pick the event type (track, page, identify, screen, group), give it a name, and set its violation actions.",
         "For each event, define properties: name, data type, required/optional, nullable, and optional constraints like regex patterns, enum values, or min/max bounds.",

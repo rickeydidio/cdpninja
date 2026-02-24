@@ -2,13 +2,10 @@ import { NextRequest, NextResponse } from "next/server"
 
 const HIGHTOUCH_CONTRACTS_URL = "https://api.hightouch.com/api/v1/events/contracts"
 
-function buildHeaders(credentials: { htCookie: string; htjsUserId: string; workspaceId: string }) {
+function buildHeaders(apiKey: string) {
   return {
     "Content-Type": "application/json",
-    "Cookie": `ht_x=${credentials.htCookie}; htjs_user_id=${credentials.htjsUserId}`,
-    "x-workspace-id": credentials.workspaceId,
-    "Origin": "https://app.hightouch.com",
-    "Referer": "https://app.hightouch.com/",
+    "Authorization": `Bearer ${apiKey}`,
   }
 }
 
@@ -19,17 +16,15 @@ export async function GET(
 ) {
   try {
     const { id } = await params
-    const htCookie = request.headers.get("x-ht-cookie") ?? ""
-    const htjsUserId = request.headers.get("x-ht-user-id") ?? ""
-    const workspaceId = request.headers.get("x-ht-workspace-id") ?? ""
+    const apiKey = request.headers.get("x-ht-api-key") ?? ""
 
-    if (!htCookie || !htjsUserId || !workspaceId) {
-      return NextResponse.json({ error: "Missing Hightouch credentials" }, { status: 400 })
+    if (!apiKey) {
+      return NextResponse.json({ error: "Missing Hightouch API key" }, { status: 400 })
     }
 
     const response = await fetch(`${HIGHTOUCH_CONTRACTS_URL}/${id}`, {
       method: "GET",
-      headers: buildHeaders({ htCookie, htjsUserId, workspaceId }),
+      headers: buildHeaders(apiKey),
     })
 
     const data = await response.json()
@@ -51,10 +46,10 @@ export async function PATCH(
   try {
     const { id } = await params
     const body = await request.json()
-    const { payload, credentials } = body
+    const { payload, apiKey } = body
 
-    if (!credentials?.htCookie || !credentials?.htjsUserId || !credentials?.workspaceId) {
-      return NextResponse.json({ error: "Missing Hightouch credentials" }, { status: 400 })
+    if (!apiKey) {
+      return NextResponse.json({ error: "Missing Hightouch API key" }, { status: 400 })
     }
 
     if (!payload) {
@@ -63,7 +58,7 @@ export async function PATCH(
 
     const response = await fetch(`${HIGHTOUCH_CONTRACTS_URL}/${id}`, {
       method: "PATCH",
-      headers: buildHeaders(credentials),
+      headers: buildHeaders(apiKey),
       body: JSON.stringify(payload),
     })
 
