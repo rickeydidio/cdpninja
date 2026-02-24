@@ -255,8 +255,18 @@ export async function createTrackingPlan(
     })
 
     if (!response.ok) {
-      const text = await response.text()
-      return { success: false, error: `HTTP ${response.status}: ${text}` }
+      let errorDetail: string
+      try {
+        const errData = await response.json()
+        // Segment API returns errors in various shapes
+        const errors = errData.errors ?? errData.error
+        errorDetail = typeof errors === "string"
+          ? errors
+          : JSON.stringify(errors ?? errData, null, 2)
+      } catch {
+        errorDetail = await response.text().catch(() => "Unknown error")
+      }
+      return { success: false, error: `HTTP ${response.status}: ${errorDetail}` }
     }
 
     const data = await response.json()

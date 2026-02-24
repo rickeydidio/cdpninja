@@ -4,7 +4,8 @@ const SEGMENT_API_BASE = "https://api.segmentapis.com"
 
 function buildHeaders(apiToken: string) {
   return {
-    "Content-Type": "application/json",
+    "Content-Type": "application/vnd.segment.v1+json",
+    "Accept": "application/vnd.segment.v1+json, application/json",
     "Authorization": `Bearer ${apiToken}`,
   }
 }
@@ -53,16 +54,26 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Missing tracking plan payload" }, { status: 400 })
     }
 
-    const response = await fetch(`${SEGMENT_API_BASE}/tracking-plans`, {
+    const url = `${SEGMENT_API_BASE}/tracking-plans`
+    const outboundBody = JSON.stringify(payload)
+    console.log("[Segment Proxy] POST", url)
+    console.log("[Segment Proxy] Request body:", outboundBody)
+
+    const response = await fetch(url, {
       method: "POST",
       headers: buildHeaders(apiToken),
-      body: JSON.stringify(payload),
+      body: outboundBody,
     })
 
     const data = await response.json()
-    if (!response.ok) return NextResponse.json(data, { status: response.status })
+    if (!response.ok) {
+      console.error("[Segment Proxy] Error response:", response.status, JSON.stringify(data))
+      return NextResponse.json(data, { status: response.status })
+    }
+    console.log("[Segment Proxy] Success:", JSON.stringify(data))
     return NextResponse.json(data)
   } catch (error) {
+    console.error("[Segment Proxy] Exception:", error)
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Proxy error" },
       { status: 500 }
