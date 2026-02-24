@@ -4,6 +4,7 @@ import { useState } from "react"
 import type { ContractFormData, ContractEventDef, ViolationAction } from "@/types"
 import { createEmptyEvent, createDefaultFormData, createEmptyProperty, formDataToPayload } from "@/lib/hightouch/contracts"
 import { EventEditor } from "./event-editor"
+import { ContractCsvHandler } from "./contract-csv-handler"
 import { cn } from "@/lib/utils"
 import { Plus, Eye, EyeOff, Send } from "lucide-react"
 
@@ -67,6 +68,13 @@ export function ContractForm({ initialData, onSubmit, isSubmitting, submitLabel 
       newEvents.splice(idx + 1, 0, duplicate)
       return { ...prev, events: newEvents }
     })
+  }
+
+  const handleCsvImport = (events: ContractEventDef[]) => {
+    setForm((prev) => ({
+      ...prev,
+      events: [...prev.events, ...events],
+    }))
   }
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -135,14 +143,17 @@ export function ContractForm({ initialData, onSubmit, isSubmitting, submitLabel 
               Define the events and their schemas. Each event starts with 5 empty property slots.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={addEvent}
-            className="flex items-center gap-1.5 rounded-md bg-primary/10 px-3 py-1.5 text-xs font-medium text-primary hover:bg-primary/20 transition-colors"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            Add Event
-          </button>
+          <div className="flex items-center gap-2">
+            <ContractCsvHandler events={form.events} onImport={handleCsvImport} />
+            <button
+              type="button"
+              onClick={addEvent}
+              className="flex items-center gap-1.5 rounded-md bg-primary/10 px-3 py-1.5 text-xs font-medium text-primary hover:bg-primary/20 transition-colors"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Add Event
+            </button>
+          </div>
         </div>
 
         {form.events.map((event, i) => (
