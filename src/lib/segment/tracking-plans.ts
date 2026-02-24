@@ -100,6 +100,7 @@ function ruleDefToPayload(rule: TrackingPlanRuleDef): TrackingPlanRule {
 export function formDataToCreatePayload(form: TrackingPlanFormData) {
   return {
     name: form.name,
+    type: "LIVE",
     ...(form.description ? { description: form.description } : {}),
   }
 }
