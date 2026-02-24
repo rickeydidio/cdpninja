@@ -101,6 +101,7 @@ export interface ContractPropertyDef {
   name: string
   type: SchemaPropertyType
   required: boolean
+  nullable: boolean         // whether to allow null values (JSON Schema type array)
   description: string
   enumValues: string        // comma-separated enum values
   pattern: string           // regex pattern (string type)
@@ -120,6 +121,7 @@ export interface ContractEvent {
     type: "object"
     required?: string[]
     properties: Record<string, Record<string, unknown>>
+    additionalProperties?: boolean
     description?: string
   }
   onSchemaViolation: ViolationAction
@@ -154,6 +156,7 @@ export interface ContractEventDef {
   description: string
   onSchemaViolation: ViolationAction
   onUndeclaredFields: ViolationAction
+  additionalProperties: boolean  // JSON Schema additionalProperties
   properties: ContractPropertyDef[]
 }
 

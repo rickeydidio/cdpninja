@@ -34,6 +34,11 @@ export function EventEditor({ event, index, onChange, onRemove, onDuplicate }: E
   const propertyCount = event.properties.filter((p) => p.name.trim()).length
   const requiredCount = event.properties.filter((p) => p.required && p.name.trim()).length
 
+  // Use "traits" terminology for identify events, "properties" otherwise
+  const isIdentify = event.type === "identify"
+  const fieldLabel = isIdentify ? "Traits" : "Properties"
+  const fieldLabelSingular = isIdentify ? "trait" : "prop"
+
   return (
     <div className="rounded-lg border border-border bg-card overflow-hidden">
       {/* Header (always visible) */}
@@ -52,7 +57,7 @@ export function EventEditor({ event, index, onChange, onRemove, onDuplicate }: E
               {event.type} {event.version !== "default" ? `v${event.version}` : ""}
               {propertyCount > 0 && (
                 <span className="ml-1">
-                  &middot; {propertyCount} prop{propertyCount !== 1 ? "s" : ""}
+                  &middot; {propertyCount} {fieldLabelSingular}{propertyCount !== 1 ? "s" : ""}
                   {requiredCount > 0 && `, ${requiredCount} required`}
                 </span>
               )}
@@ -159,11 +164,40 @@ export function EventEditor({ event, index, onChange, onRemove, onDuplicate }: E
             </div>
           </div>
 
-          {/* Properties */}
+          {/* Additional Properties toggle */}
+          <div className="flex items-center justify-between rounded-md border border-border bg-muted/30 px-3 py-2">
+            <div>
+              <label className="text-xs font-medium text-foreground">
+                Allow Additional {fieldLabel}
+              </label>
+              <p className="text-[11px] text-muted-foreground">
+                {event.additionalProperties
+                  ? `Accept ${fieldLabel.toLowerCase()} not defined in the schema`
+                  : `Only allow ${fieldLabel.toLowerCase()} explicitly defined below`}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onChange({ additionalProperties: !event.additionalProperties })}
+              className={cn(
+                "relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full transition-colors",
+                event.additionalProperties ? "bg-primary" : "bg-muted-foreground/30"
+              )}
+            >
+              <span
+                className={cn(
+                  "pointer-events-none inline-block h-4 w-4 rounded-full bg-white shadow-sm transition-transform mt-0.5",
+                  event.additionalProperties ? "translate-x-4.5 ml-0.5" : "translate-x-0.5"
+                )}
+              />
+            </button>
+          </div>
+
+          {/* Properties / Traits */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <label className="text-xs font-medium text-muted-foreground">
-                Event Properties
+                Event {fieldLabel}
               </label>
               <span className="text-[11px] text-muted-foreground">
                 {propertyCount} defined, {requiredCount} required
@@ -172,6 +206,7 @@ export function EventEditor({ event, index, onChange, onRemove, onDuplicate }: E
             <PropertyEditor
               properties={event.properties}
               onChange={(properties) => onChange({ properties })}
+              eventType={event.type}
             />
           </div>
 
