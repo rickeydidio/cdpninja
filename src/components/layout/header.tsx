@@ -4,6 +4,7 @@ import { useAppStore } from "@/store/app-store"
 import { useCredentialStore } from "@/store/credential-store"
 import { ModeToggle } from "./mode-toggle"
 import { CredentialPanel } from "../credentials/credential-panel"
+import { HelpModal } from "./help-modal"
 import { Shield, ShieldOff } from "lucide-react"
 
 export function Header() {
@@ -44,6 +45,7 @@ export function Header() {
         </div>
 
         <CredentialPanel />
+        <HelpModal />
 
         <div className="h-6 w-px bg-border" />
 
