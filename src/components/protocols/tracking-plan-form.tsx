@@ -76,7 +76,7 @@ export function TrackingPlanForm({ initialData, onSubmit, isSubmitting, submitLa
     onSubmit(form)
   }
 
-  const isValid = form.name.trim() && form.rules.some((r) => r.key.trim())
+  const isValid = (form.name ?? "").trim() && form.rules.some((r) => (r.key ?? "").trim())
 
   // Build preview JSON
   const previewPayload = {

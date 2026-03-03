@@ -12,11 +12,12 @@ import type {
  * Convert a UI-friendly property definition to a JSON Schema property object.
  */
 function propertyDefToSchema(prop: ContractPropertyDef): Record<string, unknown> {
+  const desc = (prop.description ?? "").trim()
   // Enum type: output { enum: [...] } without a type field
   if (prop.type === "enum") {
     const schema: Record<string, unknown> = {}
-    if (prop.description.trim()) schema.description = prop.description.trim()
-    const values = prop.enumValues
+    if (desc) schema.description = desc
+    const values = (prop.enumValues ?? "")
       .split(",")
       .map((v) => v.trim())
       .filter(Boolean)
@@ -34,13 +35,14 @@ function propertyDefToSchema(prop: ContractPropertyDef): Record<string, unknown>
     type: prop.nullable ? [prop.type, "null"] : prop.type,
   }
 
-  if (prop.description.trim()) {
-    schema.description = prop.description.trim()
+  if (desc) {
+    schema.description = desc
   }
 
   // String-specific validations
   if (prop.type === "string") {
-    if (prop.pattern.trim()) schema.pattern = prop.pattern.trim()
+    const pat = (prop.pattern ?? "").trim()
+    if (pat) schema.pattern = pat
     if (prop.minLength != null && prop.minLength > 0) schema.minLength = prop.minLength
     if (prop.maxLength != null && prop.maxLength > 0) schema.maxLength = prop.maxLength
   }
@@ -59,13 +61,14 @@ function propertyDefToSchema(prop: ContractPropertyDef): Record<string, unknown>
  */
 function eventDefToPayload(event: ContractEventDef) {
   const requiredFields = event.properties
-    .filter((p) => p.required && p.name.trim())
-    .map((p) => p.name.trim())
+    .filter((p) => p.required && (p.name ?? "").trim())
+    .map((p) => (p.name ?? "").trim())
 
   const properties: Record<string, Record<string, unknown>> = {}
   for (const prop of event.properties) {
-    if (!prop.name.trim()) continue
-    properties[prop.name.trim()] = propertyDefToSchema(prop)
+    const pName = (prop.name ?? "").trim()
+    if (!pName) continue
+    properties[pName] = propertyDefToSchema(prop)
   }
 
   return {
@@ -89,10 +92,10 @@ function eventDefToPayload(event: ContractEventDef) {
  */
 export function formDataToPayload(form: ContractFormData) {
   const events = form.events
-    .filter((e) => e.name.trim())
+    .filter((e) => (e.name ?? "").trim())
     .map(eventDefToPayload)
 
-  const eventSourceIds = form.eventSourceIds
+  const eventSourceIds = (form.eventSourceIds ?? "")
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean)
@@ -174,12 +177,12 @@ export function contractEventToFormDef(
 
   return {
     id: `event-${Date.now()}-${index}`,
-    type: event.type,
-    name: event.name,
-    version: event.version,
-    description: event.schema.description || "",
-    onSchemaViolation: event.onSchemaViolation,
-    onUndeclaredFields: event.onUndeclaredFields,
+    type: event.type || "track",
+    name: event.name || "",
+    version: event.version || "default",
+    description: event.schema?.description || "",
+    onSchemaViolation: event.onSchemaViolation || "ALLOW_EVENT",
+    onUndeclaredFields: event.onUndeclaredFields || "ALLOW_EVENT",
     additionalProperties,
     properties,
   }

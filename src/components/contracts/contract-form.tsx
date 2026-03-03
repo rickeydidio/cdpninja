@@ -82,7 +82,7 @@ export function ContractForm({ initialData, onSubmit, isSubmitting, submitLabel 
     onSubmit(form)
   }
 
-  const isValid = form.name.trim() && form.events.some((ev) => ev.name.trim())
+  const isValid = (form.name ?? "").trim() && form.events.some((ev) => (ev.name ?? "").trim())
 
   // Build preview JSON
   const previewPayload = formDataToPayload(form)

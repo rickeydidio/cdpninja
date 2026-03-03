@@ -16,8 +16,9 @@ import type {
  * Identical logic to the contracts version.
  */
 function propertyDefToSchema(prop: ContractPropertyDef): Record<string, unknown> {
+  const desc = (prop.description ?? "").trim()
   if (prop.type === "enum") {
-    const values = prop.enumValues
+    const values = (prop.enumValues ?? "")
       .split(",")
       .map((v) => v.trim())
       .filter(Boolean)
@@ -27,7 +28,7 @@ function propertyDefToSchema(prop: ContractPropertyDef): Record<string, unknown>
         ? (values.length > 0 ? [...values, null] : [null])
         : (values.length > 0 ? values : []),
     }
-    if (prop.description.trim()) schema.description = prop.description.trim()
+    if (desc) schema.description = desc
     return schema
   }
 
@@ -35,10 +36,11 @@ function propertyDefToSchema(prop: ContractPropertyDef): Record<string, unknown>
     type: prop.nullable ? [prop.type, "null"] : prop.type,
   }
 
-  if (prop.description.trim()) schema.description = prop.description.trim()
+  if (desc) schema.description = desc
 
   if (prop.type === "string") {
-    if (prop.pattern.trim()) schema.pattern = prop.pattern.trim()
+    const pat = (prop.pattern ?? "").trim()
+    if (pat) schema.pattern = pat
     if (prop.minLength != null && prop.minLength > 0) schema.minLength = prop.minLength
     if (prop.maxLength != null && prop.maxLength > 0) schema.maxLength = prop.maxLength
   }
@@ -58,13 +60,14 @@ function propertyDefToSchema(prop: ContractPropertyDef): Record<string, unknown>
  */
 function ruleDefToPayload(rule: TrackingPlanRuleDef): TrackingPlanRule {
   const requiredFields = rule.properties
-    .filter((p) => p.required && p.name.trim())
-    .map((p) => p.name.trim())
+    .filter((p) => p.required && (p.name ?? "").trim())
+    .map((p) => (p.name ?? "").trim())
 
   const schemaProperties: Record<string, Record<string, unknown>> = {}
   for (const prop of rule.properties) {
-    if (!prop.name.trim()) continue
-    schemaProperties[prop.name.trim()] = propertyDefToSchema(prop)
+    const pName = (prop.name ?? "").trim()
+    if (!pName) continue
+    schemaProperties[pName] = propertyDefToSchema(prop)
   }
 
   // Determine which wrapper key to use based on rule type
@@ -111,7 +114,7 @@ export function formDataToCreatePayload(form: TrackingPlanFormData) {
 export function rulesToPayload(rules: TrackingPlanRuleDef[]) {
   return {
     rules: rules
-      .filter((r) => r.key.trim())
+      .filter((r) => (r.key ?? "").trim())
       .map(ruleDefToPayload),
   }
 }
@@ -273,7 +276,7 @@ export async function createTrackingPlan(
     const trackingPlan = data.data?.trackingPlan || data.trackingPlan || data
 
     // Now add rules if there are any
-    if (trackingPlan?.id && form.rules.some((r) => r.key.trim())) {
+    if (trackingPlan?.id && form.rules.some((r) => (r.key ?? "").trim())) {
       const rulesPayload = rulesToPayload(form.rules)
       const rulesRes = await fetch(`/api/segment/tracking-plans/${trackingPlan.id}/rules`, {
         method: "PUT",
@@ -318,7 +321,7 @@ export async function updateTrackingPlan(
     }
 
     // Replace rules
-    if (form.rules.some((r) => r.key.trim())) {
+    if (form.rules.some((r) => (r.key ?? "").trim())) {
       const rulesPayload = rulesToPayload(form.rules)
       const rulesRes = await fetch(`/api/segment/tracking-plans/${trackingPlanId}/rules`, {
         method: "PUT",
