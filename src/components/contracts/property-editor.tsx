@@ -146,7 +146,7 @@ export function PropertyEditor({ properties, onChange, eventType }: PropertyEdit
                 <label className="text-[11px] font-medium text-muted-foreground">Description</label>
                 <input
                   type="text"
-                  value={prop.description}
+                  value={prop.description ?? ""}
                   onChange={(e) => updateProperty(prop.id, { description: e.target.value })}
                   placeholder={`Describe this ${fieldLabel.toLowerCase()}...`}
                   className="w-full rounded-md border border-input bg-background px-2 py-1.5 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
@@ -162,7 +162,7 @@ export function PropertyEditor({ properties, onChange, eventType }: PropertyEdit
                   </label>
                   <input
                     type="text"
-                    value={prop.enumValues}
+                    value={prop.enumValues ?? ""}
                     onChange={(e) => updateProperty(prop.id, { enumValues: e.target.value })}
                     placeholder="e.g. active, inactive, pending"
                     className="w-full rounded-md border border-input bg-background px-2 py-1.5 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
@@ -183,7 +183,7 @@ export function PropertyEditor({ properties, onChange, eventType }: PropertyEdit
                     <label className="text-[11px] font-medium text-muted-foreground">Pattern (regex)</label>
                     <div className="grid grid-cols-[140px_1fr] gap-2">
                       <select
-                        value={getPresetForPattern(prop.pattern)}
+                        value={getPresetForPattern(prop.pattern ?? "")}
                         onChange={(e) => updateProperty(prop.id, { pattern: e.target.value })}
                         className="rounded-md border border-input bg-background px-1 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-ring"
                       >
@@ -195,7 +195,7 @@ export function PropertyEditor({ properties, onChange, eventType }: PropertyEdit
                       </select>
                       <input
                         type="text"
-                        value={prop.pattern}
+                        value={prop.pattern ?? ""}
                         onChange={(e) => updateProperty(prop.id, { pattern: e.target.value })}
                         placeholder="e.g. ^[a-z]+$"
                         className="w-full rounded-md border border-input bg-background px-2 py-1.5 text-sm font-mono placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"

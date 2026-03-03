@@ -212,9 +212,9 @@ export function exportTrackingPlanRulesToCsv(rules: TrackingPlanRuleDef[]): stri
   const rows: Record<string, string>[] = []
 
   for (const rule of rules) {
-    if (!rule.key.trim()) continue
+    if (!(rule.key ?? "").trim()) continue
 
-    const namedProps = rule.properties.filter((p) => p.name.trim())
+    const namedProps = rule.properties.filter((p) => (p.name ?? "").trim())
 
     if (namedProps.length === 0) {
       rows.push({

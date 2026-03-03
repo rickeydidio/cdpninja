@@ -31,8 +31,8 @@ const VIOLATION_ACTIONS: { value: ViolationAction; label: string }[] = [
 export function EventEditor({ event, index, onChange, onRemove, onDuplicate }: EventEditorProps) {
   const [isExpanded, setIsExpanded] = useState(true)
 
-  const propertyCount = event.properties.filter((p) => p.name.trim()).length
-  const requiredCount = event.properties.filter((p) => p.required && p.name.trim()).length
+  const propertyCount = event.properties.filter((p) => (p.name ?? "").trim()).length
+  const requiredCount = event.properties.filter((p) => p.required && (p.name ?? "").trim()).length
 
   // Use "traits" terminology for identify events, "properties" otherwise
   const isIdentify = event.type === "identify"

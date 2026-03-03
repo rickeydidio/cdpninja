@@ -42,7 +42,7 @@ export function ContractCsvHandler({ events, onImport }: ContractCsvHandlerProps
   }
 
   const handleExport = () => {
-    const namedEvents = events.filter((e) => e.name.trim())
+    const namedEvents = events.filter((e) => (e.name ?? "").trim())
     if (namedEvents.length === 0) {
       toast.error("No events to export")
       return
@@ -52,7 +52,7 @@ export function ContractCsvHandler({ events, onImport }: ContractCsvHandlerProps
     toast.success(`Exported ${namedEvents.length} event(s)`)
   }
 
-  const hasEvents = events.some((e) => e.name.trim())
+  const hasEvents = events.some((e) => (e.name ?? "").trim())
 
   return (
     <div className="flex items-center gap-2">

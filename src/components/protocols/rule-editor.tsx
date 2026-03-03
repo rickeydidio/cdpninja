@@ -25,8 +25,8 @@ const RULE_TYPES: { value: TrackingPlanRuleType; label: string }[] = [
 export function RuleEditor({ rule, index, onChange, onRemove, onDuplicate }: RuleEditorProps) {
   const [isExpanded, setIsExpanded] = useState(true)
 
-  const propertyCount = rule.properties.filter((p) => p.name.trim()).length
-  const requiredCount = rule.properties.filter((p) => p.required && p.name.trim()).length
+  const propertyCount = rule.properties.filter((p) => (p.name ?? "").trim()).length
+  const requiredCount = rule.properties.filter((p) => p.required && (p.name ?? "").trim()).length
 
   const isTraitBased = rule.type === "IDENTIFY" || rule.type === "GROUP"
   const fieldLabel = isTraitBased ? "Traits" : "Properties"

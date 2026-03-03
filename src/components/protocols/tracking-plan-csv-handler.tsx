@@ -41,7 +41,7 @@ export function TrackingPlanCsvHandler({ rules, onImport }: TrackingPlanCsvHandl
   }
 
   const handleExport = () => {
-    const namedRules = rules.filter((r) => r.key.trim())
+    const namedRules = rules.filter((r) => (r.key ?? "").trim())
     if (namedRules.length === 0) {
       toast.error("No rules to export")
       return
@@ -51,7 +51,7 @@ export function TrackingPlanCsvHandler({ rules, onImport }: TrackingPlanCsvHandl
     toast.success(`Exported ${namedRules.length} rule(s)`)
   }
 
-  const hasRules = rules.some((r) => r.key.trim())
+  const hasRules = rules.some((r) => (r.key ?? "").trim())
 
   return (
     <div className="flex items-center gap-2">

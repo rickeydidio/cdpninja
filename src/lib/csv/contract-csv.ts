@@ -259,9 +259,9 @@ export function exportContractEventsToCsv(events: ContractEventDef[]): string {
   const rows: Record<string, string>[] = []
 
   for (const event of events) {
-    if (!event.name.trim()) continue
+    if (!(event.name ?? "").trim()) continue
 
-    const namedProps = event.properties.filter((p) => p.name.trim())
+    const namedProps = event.properties.filter((p) => (p.name ?? "").trim())
 
     if (namedProps.length === 0) {
       // Event with no properties: one row with empty property fields
