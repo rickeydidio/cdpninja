@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 import { Play, Search, Copy, Check, RefreshCw } from "lucide-react"
 
-const SYNC_BY_ID_QUERY = `query GetSync($syncId: bigint!) {
+const SYNC_BY_ID_QUERY = `query GetSync($syncId: uuid!) {
   event_forwarding_syncs(where: { id: { _eq: $syncId } }) {
     id
     name
@@ -16,6 +16,17 @@ const SYNC_BY_ID_QUERY = `query GetSync($syncId: bigint!) {
     configuration
     created_at
     updated_at
+    event_source {
+      id
+      name
+      slug
+    }
+    destination {
+      id
+      name
+      slug
+      type
+    }
   }
 }`
 
@@ -128,7 +139,7 @@ export function SyncViewer() {
             value={syncId}
             onChange={(e) => setSyncId(e.target.value)}
             onKeyDown={handleSyncIdKeyDown}
-            placeholder="Enter Sync ID (e.g. 12345)"
+            placeholder="Enter Sync ID (UUID)"
             className="flex-1 rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
           />
           <button
@@ -151,7 +162,7 @@ export function SyncViewer() {
           </button>
         </div>
         <p className="text-[11px] text-muted-foreground">
-          Enter an ID and hit Fetch to query the sync. Or use the editor below for custom queries.
+          Enter a Sync UUID and hit Fetch to pull the full raw payload. Use the editor below for custom queries.
         </p>
       </div>
 
