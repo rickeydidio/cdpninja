@@ -6,6 +6,7 @@ import { useCredentialStore } from "@/store/credential-store"
 import { createSyncsBulk } from "@/lib/hightouch/event-forwarding"
 import { SyncForm } from "./sync-form"
 import { SyncQueue } from "./sync-queue"
+import { SyncViewer } from "./sync-viewer"
 import { CsvHandler } from "./csv-handler"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
@@ -21,7 +22,7 @@ export function SyncCreator() {
   const credentials = useCredentialStore((s) => s.hightouchCredentials)
   const hasCredentials = useCredentialStore((s) => s.hasHightouchCookieCredentials())
 
-  const [activeTab, setActiveTab] = useState<"form" | "queue">("form")
+  const [activeTab, setActiveTab] = useState<"form" | "queue" | "get">("form")
   const [abortController, setAbortController] = useState<AbortController | null>(null)
 
   const handleCreateAll = async () => {
@@ -116,6 +117,17 @@ export function SyncCreator() {
             Add Sync
           </button>
           <button
+            onClick={() => setActiveTab("get")}
+            className={cn(
+              "rounded-md px-4 py-1.5 text-sm font-medium transition-all",
+              activeTab === "get"
+                ? "bg-card text-foreground shadow-sm"
+                : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            Get Sync
+          </button>
+          <button
             onClick={() => setActiveTab("queue")}
             className={cn(
               "rounded-md px-4 py-1.5 text-sm font-medium transition-all",
@@ -138,9 +150,13 @@ export function SyncCreator() {
 
       {/* Content */}
       <div className="rounded-lg border border-border bg-card p-6">
-        {activeTab === "form" ? (
+        {activeTab === "form" && (
           <SyncForm onAdded={() => setActiveTab("queue")} />
-        ) : (
+        )}
+        {activeTab === "get" && (
+          <SyncViewer />
+        )}
+        {activeTab === "queue" && (
           <SyncQueue />
         )}
       </div>
