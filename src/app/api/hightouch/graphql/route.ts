@@ -36,7 +36,17 @@ export async function POST(request: NextRequest) {
       body: JSON.stringify({ query, variables }),
     })
 
-    const data = await response.json()
+    const text = await response.text()
+
+    let data: unknown
+    try {
+      data = JSON.parse(text)
+    } catch {
+      return NextResponse.json(
+        { error: `Hightouch returned non-JSON (HTTP ${response.status}): ${text.slice(0, 500)}` },
+        { status: 502 }
+      )
+    }
 
     if (!response.ok) {
       return NextResponse.json(data, { status: response.status })
