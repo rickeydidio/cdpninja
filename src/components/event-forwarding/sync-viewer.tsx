@@ -5,9 +5,21 @@ import { useCredentialStore } from "@/store/credential-store"
 import { queryGraphQL, INTROSPECTION_QUERY } from "@/lib/hightouch/event-forwarding"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
-import { Play, Search, Copy, Check } from "lucide-react"
+import { Play, Search, Copy, Check, RefreshCw } from "lucide-react"
 
-const DEFAULT_QUERY = `query GetEventForwardingSyncs {
+const SYNC_BY_ID_QUERY = `query GetSync($syncId: bigint!) {
+  event_forwarding_syncs(where: { id: { _eq: $syncId } }) {
+    id
+    name
+    slug
+    enabled
+    configuration
+    created_at
+    updated_at
+  }
+}`
+
+const DEFAULT_QUERY = `query IntrospectSchema {
   __schema {
     queryType {
       fields {
@@ -22,6 +34,7 @@ export function SyncViewer() {
   const credentials = useCredentialStore((s) => s.hightouchCredentials)
   const hasCredentials = useCredentialStore((s) => s.hasHightouchCredentials())
 
+  const [syncId, setSyncId] = useState("")
   const [query, setQuery] = useState(DEFAULT_QUERY)
   const [variables, setVariables] = useState("{}")
   const [isLoading, setIsLoading] = useState(false)
@@ -64,6 +77,19 @@ export function SyncViewer() {
     setIsLoading(false)
   }, [query, variables, credentials, hasCredentials])
 
+  const handleFetchSync = useCallback(() => {
+    if (!syncId.trim()) {
+      toast.error("Enter a Sync ID first")
+      return
+    }
+    setQuery(SYNC_BY_ID_QUERY)
+    setVariables(JSON.stringify({ syncId: syncId.trim() }, null, 2))
+    // Auto-execute after setting query
+    setTimeout(() => {
+      document.getElementById("execute-query-btn")?.click()
+    }, 50)
+  }, [syncId])
+
   const handleIntrospect = useCallback(() => {
     setQuery(INTROSPECTION_QUERY)
     setVariables("{}")
@@ -84,8 +110,51 @@ export function SyncViewer() {
     }
   }
 
+  const handleSyncIdKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "Enter") {
+      e.preventDefault()
+      handleFetchSync()
+    }
+  }
+
   return (
     <div className="space-y-4">
+      {/* Sync ID quick-fetch */}
+      <div className="space-y-1.5">
+        <label className="text-xs font-medium text-muted-foreground">Sync ID</label>
+        <div className="flex gap-2">
+          <input
+            type="text"
+            value={syncId}
+            onChange={(e) => setSyncId(e.target.value)}
+            onKeyDown={handleSyncIdKeyDown}
+            placeholder="Enter Sync ID (e.g. 12345)"
+            className="flex-1 rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+          />
+          <button
+            type="button"
+            onClick={handleFetchSync}
+            disabled={isLoading || !syncId.trim() || !hasCredentials}
+            className={cn(
+              "flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition-all",
+              !isLoading && syncId.trim() && hasCredentials
+                ? "bg-primary text-primary-foreground hover:opacity-90"
+                : "bg-muted text-muted-foreground cursor-not-allowed"
+            )}
+          >
+            {isLoading ? (
+              <RefreshCw className="h-4 w-4 animate-spin" />
+            ) : (
+              <Search className="h-4 w-4" />
+            )}
+            {isLoading ? "Loading..." : "Fetch Sync"}
+          </button>
+        </div>
+        <p className="text-[11px] text-muted-foreground">
+          Enter an ID and hit Fetch to query the sync. Or use the editor below for custom queries.
+        </p>
+      </div>
+
       {/* Quick actions */}
       <div className="flex gap-2 text-xs">
         <button
@@ -130,6 +199,7 @@ export function SyncViewer() {
 
       {/* Execute button */}
       <button
+        id="execute-query-btn"
         type="button"
         onClick={handleExecute}
         disabled={isLoading || !query.trim() || !hasCredentials}
