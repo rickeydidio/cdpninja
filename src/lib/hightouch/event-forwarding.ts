@@ -35,11 +35,18 @@ export async function queryGraphQL(
   }
 }
 
-/** Introspect the schema to discover available top-level query fields. */
+/** Introspect the schema to discover available top-level query and mutation fields. */
 export const INTROSPECTION_QUERY = `
-  query IntrospectQueries {
+  query IntrospectSchema {
     __schema {
       queryType {
+        fields {
+          name
+          description
+          args { name type { name kind ofType { name kind } } }
+        }
+      }
+      mutationType {
         fields {
           name
           description
@@ -123,18 +130,12 @@ export function fetchedSyncToConfig(sync: FetchedSync): SyncConfig {
 // ── Update an existing sync ──
 
 const UPDATE_SYNC_MUTATION = `
-  mutation UpdateEventForwardingSync($input: UpdateEventForwardingSyncInput!) {
-    updateEventForwardingSync(input: $input) {
-      sync {
-        id
-        name
-        slug
-        enabled
-      }
-      userErrors {
-        field
-        message
-      }
+  mutation UpdateEventForwardingSync($id: uuid!, $workspaceId: bigint!, $input: event_forwarding_syncs_set_input!) {
+    update_event_forwarding_syncs_by_pk(
+      pk_columns: { id: $id, workspace_id: $workspaceId }
+      _set: $input
+    ) {
+      id
     }
   }
 `
@@ -181,10 +182,11 @@ export async function updateSync(
   }
 
   const variables = {
+    id: syncId,
+    workspaceId: parseInt(credentials.workspaceId, 10),
     input: {
-      id: syncId,
       name: config.syncName,
-      configuration,
+      config: configuration,
     },
   }
 
@@ -210,12 +212,9 @@ export async function updateSync(
       return { success: false, error: data.errors.map((e: { message: string }) => e.message).join(", ") }
     }
 
-    const result = data.data?.updateEventForwardingSync
-    if (result?.userErrors?.length) {
-      return {
-        success: false,
-        error: result.userErrors.map((e: { message: string }) => e.message).join(", "),
-      }
+    const result = data.data?.update_event_forwarding_syncs_by_pk
+    if (!result) {
+      return { success: false, error: "Sync not found or update failed" }
     }
 
     return { success: true }
@@ -227,36 +226,31 @@ export async function updateSync(
 /**
  * Build the GraphQL mutation payload for creating an event forwarding sync.
  */
-export function buildCreateSyncMutation(config: SyncConfig) {
+export function buildCreateSyncMutation(config: SyncConfig, credentials: HightouchCredentials) {
   const slug = generateUniqueSlug(config.syncName)
 
   // Build the configuration based on sync type
   const syncConfiguration = buildSyncConfiguration(config)
 
   const mutation = `
-    mutation CreateEventForwardingSync($input: CreateEventForwardingSyncInput!) {
-      createEventForwardingSync(input: $input) {
-        sync {
-          id
-          name
-          slug
-          enabled
-        }
-        userErrors {
-          field
-          message
-        }
+    mutation CreateEventForwardingSync($object: event_forwarding_syncs_insert_input!) {
+      insert_event_forwarding_syncs_one(object: $object) {
+        id
+        name
+        slug
+        enabled
       }
     }
   `
 
   const variables = {
-    input: {
+    object: {
       name: config.syncName,
       slug,
-      eventSourceId: config.eventSourceId,
-      destinationId: config.destinationId,
-      configuration: syncConfiguration,
+      workspace_id: parseInt(credentials.workspaceId, 10),
+      event_source_id: config.eventSourceId,
+      destination_id: config.destinationId,
+      config: syncConfiguration,
       enabled: true,
     },
   }
@@ -304,7 +298,7 @@ export async function createSync(
   config: SyncConfig,
   credentials: HightouchCredentials
 ): Promise<{ success: boolean; syncId?: string; error?: string }> {
-  const { mutation, variables } = buildCreateSyncMutation(config)
+  const { mutation, variables } = buildCreateSyncMutation(config, credentials)
 
   try {
     const response = await fetch("/api/hightouch/graphql", {
@@ -328,17 +322,14 @@ export async function createSync(
       return { success: false, error: data.errors.map((e: { message: string }) => e.message).join(", ") }
     }
 
-    const result = data.data?.createEventForwardingSync
-    if (result?.userErrors?.length) {
-      return {
-        success: false,
-        error: result.userErrors.map((e: { message: string }) => e.message).join(", "),
-      }
+    const result = data.data?.insert_event_forwarding_syncs_one
+    if (!result) {
+      return { success: false, error: "No sync returned from API" }
     }
 
     return {
       success: true,
-      syncId: result?.sync?.id,
+      syncId: result.id,
     }
   } catch (err) {
     return {
