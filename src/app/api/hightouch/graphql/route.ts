@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 
-const HIGHTOUCH_GRAPHQL_URL = "https://app.hightouch.com/api/graphql"
+const HIGHTOUCH_GRAPHQL_URL = "https://api.hightouch.com/api/graphql"
 
 export async function POST(request: NextRequest) {
   try {
