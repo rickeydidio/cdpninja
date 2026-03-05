@@ -2,56 +2,25 @@ import type { SyncConfig, HightouchCredentials, MappingField } from "@/types"
 import { generateUniqueSlug } from "./slug"
 import { mappingsToConfig } from "./templates"
 
-// ── Fetch an existing sync ──
+// ── Generic GraphQL helper ──
 
-const GET_SYNC_QUERY = `
-  query GetEventForwardingSync($id: ID!) {
-    node(id: $id) {
-      ... on EventForwardingSync {
-        id
-        name
-        slug
-        enabled
-        eventSource { id name }
-        destination { id name }
-        configuration
-      }
-    }
-  }
-`
-
-/** Shape of a fetched sync from the GraphQL API */
-export interface FetchedSync {
-  id: string
-  name: string
-  slug: string
-  enabled: boolean
-  eventSource: { id: string; name: string }
-  destination: { id: string; name: string }
-  configuration: {
-    type: string
-    filters?: Array<{ field: string; operator: string; value: string }>
-    trackFilters?: Array<{ field: string; operator: string; value: string }>
-    identifyFilters?: Array<{ field: string; operator: string; value: string }>
-    amplitudeEventName?: string
-    eventMappings?: Array<{ from: string; to: string }>
-    identifyMappings?: Array<{ from: string; to: string }>
-  }
+export interface GraphQLResult {
+  success: boolean
+  data?: unknown
+  error?: string
 }
 
-export async function getSync(
-  syncId: string,
+/** Execute an arbitrary GraphQL query/mutation against the Hightouch proxy. */
+export async function queryGraphQL(
+  query: string,
+  variables: Record<string, unknown>,
   credentials: HightouchCredentials
-): Promise<{ success: boolean; sync?: FetchedSync; error?: string }> {
+): Promise<GraphQLResult> {
   try {
     const response = await fetch("/api/hightouch/graphql", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        query: GET_SYNC_QUERY,
-        variables: { id: syncId },
-        credentials,
-      }),
+      body: JSON.stringify({ query, variables, credentials }),
     })
 
     if (!response.ok) {
@@ -60,25 +29,49 @@ export async function getSync(
     }
 
     const data = await response.json()
-
-    if (data.errors?.length) {
-      return { success: false, error: data.errors.map((e: { message: string }) => e.message).join(", ") }
-    }
-
-    const node = data.data?.node
-    if (!node) {
-      return { success: false, error: "Sync not found" }
-    }
-
-    return { success: true, sync: node as FetchedSync }
+    return { success: true, data }
   } catch (err) {
     return { success: false, error: err instanceof Error ? err.message : "Unknown error" }
   }
 }
 
+/** Introspect the schema to discover available top-level query fields. */
+export const INTROSPECTION_QUERY = `
+  query IntrospectQueries {
+    __schema {
+      queryType {
+        fields {
+          name
+          description
+          args { name type { name kind ofType { name kind } } }
+        }
+      }
+    }
+  }
+`
+
+/** Shape of a fetched sync from the GraphQL API (used for structured parsing when available) */
+export interface FetchedSync {
+  id: string
+  name: string
+  slug: string
+  enabled: boolean
+  eventSource: { id: string; name: string }
+  destination: { id: string; name: string }
+  configuration: Record<string, unknown>
+}
+
 /** Convert a fetched sync to a SyncConfig (for the form and CSV export). */
 export function fetchedSyncToConfig(sync: FetchedSync): SyncConfig {
-  const config = sync.configuration
+  const config = sync.configuration as {
+    type?: string
+    filters?: Array<{ value: string }>
+    trackFilters?: Array<{ value: string }>
+    identifyFilters?: Array<{ value: string }>
+    amplitudeEventName?: string
+    eventMappings?: Array<{ from: string; to: string }>
+    identifyMappings?: Array<{ from: string; to: string }>
+  }
   const syncType = config.type === "page" ? "page" : "track_identify"
 
   // Extract filter values — multiple filters are joined with " | " (OR)
