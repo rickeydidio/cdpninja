@@ -130,12 +130,12 @@ export function fetchedSyncToConfig(sync: FetchedSync): SyncConfig {
 // ── Update an existing sync ──
 
 const UPDATE_SYNC_MUTATION = `
-  mutation UpdateEventForwardingSync($id: uuid!, $changes: event_forwarding_syncs_set_input!) {
-    update_event_forwarding_syncs_by_pk(pk_columns: { id: $id }, _set: $changes) {
+  mutation UpdateEventForwardingSync($id: uuid!, $workspaceId: bigint!, $input: event_forwarding_syncs_set_input!) {
+    update_event_forwarding_syncs_by_pk(
+      pk_columns: { id: $id, workspace_id: $workspaceId }
+      _set: $input
+    ) {
       id
-      name
-      slug
-      enabled
     }
   }
 `
@@ -183,9 +183,10 @@ export async function updateSync(
 
   const variables = {
     id: syncId,
-    changes: {
+    workspaceId: parseInt(credentials.workspaceId, 10),
+    input: {
       name: config.syncName,
-      configuration,
+      config: configuration,
     },
   }
 
@@ -225,7 +226,7 @@ export async function updateSync(
 /**
  * Build the GraphQL mutation payload for creating an event forwarding sync.
  */
-export function buildCreateSyncMutation(config: SyncConfig) {
+export function buildCreateSyncMutation(config: SyncConfig, credentials: HightouchCredentials) {
   const slug = generateUniqueSlug(config.syncName)
 
   // Build the configuration based on sync type
@@ -246,9 +247,10 @@ export function buildCreateSyncMutation(config: SyncConfig) {
     object: {
       name: config.syncName,
       slug,
+      workspace_id: parseInt(credentials.workspaceId, 10),
       event_source_id: config.eventSourceId,
       destination_id: config.destinationId,
-      configuration: syncConfiguration,
+      config: syncConfiguration,
       enabled: true,
     },
   }
@@ -296,7 +298,7 @@ export async function createSync(
   config: SyncConfig,
   credentials: HightouchCredentials
 ): Promise<{ success: boolean; syncId?: string; error?: string }> {
-  const { mutation, variables } = buildCreateSyncMutation(config)
+  const { mutation, variables } = buildCreateSyncMutation(config, credentials)
 
   try {
     const response = await fetch("/api/hightouch/graphql", {
