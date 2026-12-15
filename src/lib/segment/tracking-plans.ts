@@ -211,6 +211,7 @@ export async function getTrackingPlan(
   try {
     const qs = opts.fresh ? "?fresh=1" : ""
     const response = await fetch(`/api/segment/tracking-plans/${trackingPlanId}${qs}`, {
+      cache: "no-store",
       method: "GET",
       headers: { "x-segment-token": credentials.apiToken },
     })
@@ -239,6 +240,7 @@ export async function listTrackingPlans(
 }> {
   try {
     const response = await fetch(`/api/segment/tracking-plans${opts.fresh ? "?fresh=1" : ""}`, {
+      cache: "no-store",
       method: "GET",
       headers: { "x-segment-token": credentials.apiToken },
     })
@@ -261,10 +263,17 @@ export async function listRules(
   trackingPlanId: string,
   credentials: SegmentCredentials,
   opts: { fresh?: boolean } = {}
-): Promise<{ success: boolean; rules?: TrackingPlanRule[]; error?: string }> {
+): Promise<{
+  success: boolean
+  rules?: TrackingPlanRule[]
+  cached?: boolean
+  cachedAt?: number
+  error?: string
+}> {
   try {
     const qs = opts.fresh ? "?fresh=1" : ""
     const response = await fetch(`/api/segment/tracking-plans/${trackingPlanId}/rules${qs}`, {
+      cache: "no-store",
       method: "GET",
       headers: { "x-segment-token": credentials.apiToken },
     })
@@ -276,7 +285,7 @@ export async function listRules(
 
     const data = await response.json()
     const rules = data.data?.rules || data.rules || []
-    return { success: true, rules }
+    return { success: true, rules, ...cacheInfo(response) }
   } catch (err) {
     return { success: false, error: err instanceof Error ? err.message : "Unknown error" }
   }
