@@ -1,5 +1,5 @@
 import { anthropic } from "@ai-sdk/anthropic"
-import { ToolLoopAgent, isStepCount, tool, type InferAgentUIMessage } from "ai"
+import { ToolLoopAgent, gateway, isStepCount, tool, type InferAgentUIMessage } from "ai"
 import { z } from "zod"
 import { normalizeName, type PlanEvent, type PlanSnapshot } from "./plan"
 import {
@@ -12,7 +12,22 @@ import {
   type UseCase,
 } from "./types"
 
-export const LIFECYCLE_MODEL = process.env.LIFECYCLE_AGENT_MODEL || "claude-sonnet-5-5"
+/**
+ * Model routing:
+ * - ANTHROPIC_API_KEY set: call Anthropic directly (e.g. the monthly API
+ *   credits included with a Claude Max plan).
+ * - Otherwise: Vercel AI Gateway, authenticated by OIDC on Vercel deployments
+ *   or AI_GATEWAY_API_KEY locally. Usage and spend show in the Vercel dashboard.
+ */
+export const LIFECYCLE_PROVIDER: "anthropic" | "gateway" = process.env.ANTHROPIC_API_KEY ? "anthropic" : "gateway"
+export const LIFECYCLE_MODEL =
+  LIFECYCLE_PROVIDER === "anthropic"
+    ? process.env.LIFECYCLE_AGENT_MODEL || "claude-sonnet-5-5"
+    : process.env.LIFECYCLE_GATEWAY_MODEL || "anthropic/claude-sonnet-5.5"
+
+/** True when some model credential is available (OIDC is automatic on Vercel) */
+export const modelConfigured = () =>
+  !!(process.env.ANTHROPIC_API_KEY || process.env.AI_GATEWAY_API_KEY || process.env.VERCEL)
 
 const TOP_EVENT_COUNT = 5
 const PROPS_PER_EVENT = 2
@@ -231,7 +246,7 @@ export function createLifecycleAgent(plan: PlanSnapshot) {
   }
 
   return new ToolLoopAgent({
-    model: anthropic(LIFECYCLE_MODEL),
+    model: LIFECYCLE_PROVIDER === "anthropic" ? anthropic(LIFECYCLE_MODEL) : gateway(LIFECYCLE_MODEL),
     instructions: INSTRUCTIONS,
     tools,
     stopWhen: isStepCount(20),

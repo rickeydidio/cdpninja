@@ -1,6 +1,6 @@
 import { createAgentUIStreamResponse, createUIMessageStream, createUIMessageStreamResponse, type UIMessage } from "ai"
 import { NextRequest, NextResponse } from "next/server"
-import { createLifecycleAgent, LIFECYCLE_MODEL } from "@/lib/lifecycle/agent"
+import { createLifecycleAgent, LIFECYCLE_MODEL, LIFECYCLE_PROVIDER, modelConfigured } from "@/lib/lifecycle/agent"
 import { planSnapshotSchema } from "@/lib/lifecycle/plan"
 import type { RunMetadata } from "@/lib/lifecycle/types"
 import { accessAllowed, getCachedRun, resultKey, setCachedRun, takeRun } from "@/lib/server/agent-limits"
@@ -65,7 +65,7 @@ export async function POST(request: NextRequest) {
     )
   }
   const plan = parsed.data
-  const key = resultKey(plan, LIFECYCLE_MODEL)
+  const key = resultKey(plan, `${LIFECYCLE_PROVIDER}:${LIFECYCLE_MODEL}`)
 
   // 1. Same plan analyzed recently: serve it free, no model call, no rate limit
   if (body?.fresh !== true) {
@@ -77,9 +77,9 @@ export async function POST(request: NextRequest) {
   if (!accessAllowed(body?.accessCode)) {
     return NextResponse.json({ error: "Enter the access code to run new recommendations.", code: "access_code" }, { status: 401 })
   }
-  if (!process.env.ANTHROPIC_API_KEY) {
+  if (!modelConfigured()) {
     return NextResponse.json(
-      { error: "ANTHROPIC_API_KEY is not set. Add it in Vercel → Project → Settings → Environment Variables, then redeploy." },
+      { error: "No model credential. Set ANTHROPIC_API_KEY (or AI_GATEWAY_API_KEY for local dev), then restart." },
       { status: 503 }
     )
   }
@@ -111,9 +111,14 @@ export async function POST(request: NextRequest) {
     onError: (error) => {
       console.error("[lifecycle-agent]", error)
       const msg = error instanceof Error ? error.message : String(error)
-      if (/api key|authentication|401/i.test(msg)) return "Anthropic rejected the API key. Check ANTHROPIC_API_KEY in Vercel."
-      if (/rate|429|overloaded|529/i.test(msg)) return "Anthropic is rate-limiting or overloaded. Try again in a minute."
-      if (/credit|billing|spend/i.test(msg)) return "The Anthropic account hit its spend limit or is out of credit."
+      if (/free tier|restricted|customer_verification/i.test(msg))
+        return "AI Gateway's free credits don't cover this Claude model. Add ANTHROPIC_API_KEY in Vercel or buy AI Gateway credits."
+      if (/api key|authentication|401|oidc/i.test(msg))
+        return LIFECYCLE_PROVIDER === "anthropic"
+          ? "Anthropic rejected the API key. Check ANTHROPIC_API_KEY in Vercel."
+          : "AI Gateway couldn't authenticate. Check that AI Gateway is enabled for this Vercel team."
+      if (/rate|429|overloaded|529/i.test(msg)) return "The model provider is rate-limiting or overloaded. Try again in a minute."
+      if (/credit|billing|spend|402|quota/i.test(msg)) return "The model account is out of credit or hit its spend limit."
       return "The recommendations agent hit an error. Try again."
     },
   })

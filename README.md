@@ -46,7 +46,12 @@ The **✨ Recommend** button on a Segment tracking plan or Hightouch contract op
 
 "Re-run" in the panel skips the result cache and counts as a fresh run. Counters live in Vercel Runtime Cache, so they're a soft limit; set a monthly spend limit in the Anthropic Console as the hard backstop.
 
-**Setup.** Add `ANTHROPIC_API_KEY` in Vercel, Project Settings, Environment Variables, then redeploy. Optional: `LIFECYCLE_AGENT_MODEL` (default `claude-sonnet-5-5`) and the limit variables above. Without the key the panel shows a setup message.
+**Setup (pick one model route).**
+
+1. **Anthropic API key (recommended).** Claude Max plans include monthly API credits: claim them on claude.ai under Settings, Billing, API credits, create a key in the linked Claude Console organization, and add it as `ANTHROPIC_API_KEY` in Vercel. When the credits run out, requests stop until next month; nothing is charged to a card.
+2. **Vercel AI Gateway.** Leave `ANTHROPIC_API_KEY` unset. On Vercel the app authenticates to AI Gateway by OIDC automatically; locally set `AI_GATEWAY_API_KEY`. Claude models may need purchased AI Gateway credits, since the free monthly credit covers only a subset of models.
+
+Optional: `LIFECYCLE_AGENT_MODEL` (direct, default `claude-sonnet-5-5`), `LIFECYCLE_GATEWAY_MODEL` (gateway, default `anthropic/claude-sonnet-5.5`), and the limit variables above.
 
 ## Getting Started
 
