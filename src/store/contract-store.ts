@@ -11,6 +11,10 @@ interface ContractStore {
   listError: string | null
   setListStatus: (status: ContractStore["listStatus"], error?: string) => void
 
+  /** When the list was fetched from the vendor, and whether it came from the server cache */
+  listMeta: { cachedAt: number; fromCache: boolean } | null
+  setListMeta: (meta: { cachedAt: number; fromCache: boolean } | null) => void
+
   // Create/update operation result
   result: ContractResult
   setResult: (result: ContractResult) => void
@@ -32,6 +36,9 @@ export const useContractStore = create<ContractStore>((set) => ({
   listError: null,
   setListStatus: (listStatus, error) => set({ listStatus, listError: error ?? null }),
 
+  listMeta: null,
+  setListMeta: (listMeta) => set({ listMeta }),
+
   result: { status: "idle" },
   setResult: (result) => set({ result }),
   resetResult: () => set({ result: { status: "idle" } }),
@@ -43,6 +50,7 @@ export const useContractStore = create<ContractStore>((set) => ({
     contracts: [],
     listStatus: "idle",
     listError: null,
+    listMeta: null,
     result: { status: "idle" },
     selectedContractId: null,
   }),

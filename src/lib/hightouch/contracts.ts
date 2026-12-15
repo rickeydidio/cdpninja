@@ -191,10 +191,17 @@ export function contractEventToFormDef(
 
 /** List all event contracts in the workspace. */
 export async function listContracts(
-  apiKey: string
-): Promise<{ success: boolean; contracts?: Contract[]; cached?: boolean; error?: string }> {
+  apiKey: string,
+  opts: { fresh?: boolean } = {}
+): Promise<{
+  success: boolean
+  contracts?: Contract[]
+  cached?: boolean
+  cachedAt?: number
+  error?: string
+}> {
   try {
-    const response = await fetch("/api/hightouch/contracts", {
+    const response = await fetch(`/api/hightouch/contracts${opts.fresh ? "?fresh=1" : ""}`, {
       method: "GET",
       headers: { "x-ht-api-key": apiKey },
     })
@@ -208,7 +215,8 @@ export async function listContracts(
     // The API may return { data: [...] } or an array directly
     const contracts = Array.isArray(data) ? data : data.data ?? []
     const cached = response.headers.get("x-cdpninja-cache") === "HIT"
-    return { success: true, contracts, cached }
+    const cachedAt = Number(response.headers.get("x-cdpninja-cached-at")) || Date.now()
+    return { success: true, contracts, cached, cachedAt }
   } catch (err) {
     return { success: false, error: err instanceof Error ? err.message : "Unknown error" }
   }
@@ -217,10 +225,12 @@ export async function listContracts(
 /** Get a single contract by ID. */
 export async function getContract(
   contractId: string,
-  apiKey: string
+  apiKey: string,
+  opts: { fresh?: boolean } = {}
 ): Promise<{ success: boolean; contract?: Contract; error?: string }> {
   try {
-    const response = await fetch(`/api/hightouch/contracts/${contractId}`, {
+    const qs = opts.fresh ? "?fresh=1" : ""
+    const response = await fetch(`/api/hightouch/contracts/${contractId}${qs}`, {
       method: "GET",
       headers: { "x-ht-api-key": apiKey },
     })
@@ -230,7 +240,9 @@ export async function getContract(
       return { success: false, error: `HTTP ${response.status}: ${text}` }
     }
 
-    const contract = await response.json()
+    const body = await response.json()
+    // The API may wrap the contract in { data: {...} }
+    const contract = body?.data && !Array.isArray(body.data) && body.data.id ? body.data : body
     return { success: true, contract }
   } catch (err) {
     return { success: false, error: err instanceof Error ? err.message : "Unknown error" }

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
-import { readThrough, cachedJson, expireTenant, fetchAllSegmentPages } from "@/lib/server/schema-cache"
+import { readThrough, cachedJson, wantsFresh, expireTenant, fetchAllSegmentPages } from "@/lib/server/schema-cache"
 
 const SEGMENT_API_BASE = "https://api.segmentapis.com"
 
@@ -20,7 +20,8 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "Missing Segment API token" }, { status: 400 })
     }
 
-    const { result, cache, vendorMs } = await readThrough({
+    const cached = await readThrough({
+      fresh: wantsFresh(request),
       provider: "seg",
       credential: apiToken,
       resource: "tracking-plans",
@@ -28,7 +29,7 @@ export async function GET(request: NextRequest) {
       load: () =>
         fetchAllSegmentPages(`${SEGMENT_API_BASE}/tracking-plans`, "trackingPlans", buildHeaders(apiToken)),
     })
-    return cachedJson(result, cache, vendorMs)
+    return cachedJson(cached)
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Proxy error" },

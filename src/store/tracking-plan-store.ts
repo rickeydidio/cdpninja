@@ -9,6 +9,10 @@ interface TrackingPlanStore {
   listError: string | null
   setListStatus: (status: TrackingPlanStore["listStatus"], error?: string) => void
 
+  /** When the list was fetched from the vendor, and whether it came from the server cache */
+  listMeta: { cachedAt: number; fromCache: boolean } | null
+  setListMeta: (meta: { cachedAt: number; fromCache: boolean } | null) => void
+
   result: TrackingPlanResult
   setResult: (result: TrackingPlanResult) => void
   resetResult: () => void
@@ -27,6 +31,9 @@ export const useTrackingPlanStore = create<TrackingPlanStore>((set) => ({
   listError: null,
   setListStatus: (listStatus, error) => set({ listStatus, listError: error ?? null }),
 
+  listMeta: null,
+  setListMeta: (listMeta) => set({ listMeta }),
+
   result: { status: "idle" },
   setResult: (result) => set({ result }),
   resetResult: () => set({ result: { status: "idle" } }),
@@ -39,6 +46,7 @@ export const useTrackingPlanStore = create<TrackingPlanStore>((set) => ({
       trackingPlans: [],
       listStatus: "idle",
       listError: null,
+      listMeta: null,
       result: { status: "idle" },
       selectedPlanId: null,
     }),

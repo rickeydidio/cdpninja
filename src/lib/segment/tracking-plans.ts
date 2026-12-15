@@ -196,12 +196,49 @@ export function ruleToFormDef(rule: TrackingPlanRule, index: number): TrackingPl
 
 // ── API client functions ──
 
+/** Read the cache diagnostics headers set by the proxy. */
+function cacheInfo(response: Response): { cached: boolean; cachedAt: number } {
+  const cachedAt = Number(response.headers.get("x-cdpninja-cached-at")) || Date.now()
+  return { cached: response.headers.get("x-cdpninja-cache") === "HIT", cachedAt }
+}
+
+/** Get one tracking plan. Pass fresh to bypass the server cache. */
+export async function getTrackingPlan(
+  trackingPlanId: string,
+  credentials: SegmentCredentials,
+  opts: { fresh?: boolean } = {}
+): Promise<{ success: boolean; trackingPlan?: TrackingPlan; error?: string }> {
+  try {
+    const qs = opts.fresh ? "?fresh=1" : ""
+    const response = await fetch(`/api/segment/tracking-plans/${trackingPlanId}${qs}`, {
+      method: "GET",
+      headers: { "x-segment-token": credentials.apiToken },
+    })
+    if (!response.ok) {
+      const text = await response.text()
+      return { success: false, error: `HTTP ${response.status}: ${text}` }
+    }
+    const data = await response.json()
+    const trackingPlan = data.data?.trackingPlan ?? data.trackingPlan ?? data.data ?? data
+    return { success: true, trackingPlan }
+  } catch (err) {
+    return { success: false, error: err instanceof Error ? err.message : "Unknown error" }
+  }
+}
+
 /** List all tracking plans in the workspace. */
 export async function listTrackingPlans(
-  credentials: SegmentCredentials
-): Promise<{ success: boolean; trackingPlans?: TrackingPlan[]; cached?: boolean; error?: string }> {
+  credentials: SegmentCredentials,
+  opts: { fresh?: boolean } = {}
+): Promise<{
+  success: boolean
+  trackingPlans?: TrackingPlan[]
+  cached?: boolean
+  cachedAt?: number
+  error?: string
+}> {
   try {
-    const response = await fetch("/api/segment/tracking-plans", {
+    const response = await fetch(`/api/segment/tracking-plans${opts.fresh ? "?fresh=1" : ""}`, {
       method: "GET",
       headers: { "x-segment-token": credentials.apiToken },
     })
@@ -213,8 +250,7 @@ export async function listTrackingPlans(
 
     const data = await response.json()
     const trackingPlans = data.data?.trackingPlans || data.trackingPlans || []
-    const cached = response.headers.get("x-cdpninja-cache") === "HIT"
-    return { success: true, trackingPlans, cached }
+    return { success: true, trackingPlans, ...cacheInfo(response) }
   } catch (err) {
     return { success: false, error: err instanceof Error ? err.message : "Unknown error" }
   }
@@ -223,10 +259,12 @@ export async function listTrackingPlans(
 /** Get rules for a tracking plan. */
 export async function listRules(
   trackingPlanId: string,
-  credentials: SegmentCredentials
+  credentials: SegmentCredentials,
+  opts: { fresh?: boolean } = {}
 ): Promise<{ success: boolean; rules?: TrackingPlanRule[]; error?: string }> {
   try {
-    const response = await fetch(`/api/segment/tracking-plans/${trackingPlanId}/rules`, {
+    const qs = opts.fresh ? "?fresh=1" : ""
+    const response = await fetch(`/api/segment/tracking-plans/${trackingPlanId}/rules${qs}`, {
       method: "GET",
       headers: { "x-segment-token": credentials.apiToken },
     })

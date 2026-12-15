@@ -4,11 +4,12 @@ import { useState } from "react"
 import type { TrackingPlan, TrackingPlanRule } from "@/types"
 import { useTrackingPlanStore } from "@/store/tracking-plan-store"
 import { cn } from "@/lib/utils"
+import { CacheAge } from "@/components/shared/cache-age"
 import { ChevronDown, RefreshCw, BookOpen, AlertCircle } from "lucide-react"
 
 interface TrackingPlanListProps {
   onEdit: (plan: TrackingPlan, rules: TrackingPlanRule[]) => void
-  onRefresh: () => void
+  onRefresh: (fresh?: boolean) => void
   onLoadRules: (planId: string) => Promise<TrackingPlanRule[]>
 }
 
@@ -16,6 +17,7 @@ export function TrackingPlanList({ onEdit, onRefresh, onLoadRules }: TrackingPla
   const trackingPlans = useTrackingPlanStore((s) => s.trackingPlans)
   const listStatus = useTrackingPlanStore((s) => s.listStatus)
   const listError = useTrackingPlanStore((s) => s.listError)
+  const listMeta = useTrackingPlanStore((s) => s.listMeta)
 
   if (listStatus === "loading") {
     return (
@@ -33,7 +35,7 @@ export function TrackingPlanList({ onEdit, onRefresh, onLoadRules }: TrackingPla
         <p className="text-sm text-destructive font-medium">Failed to load tracking plans</p>
         <p className="text-xs text-muted-foreground mt-1">{listError}</p>
         <button
-          onClick={onRefresh}
+          onClick={() => onRefresh(true)}
           className="mt-3 text-xs font-medium text-primary hover:underline"
         >
           Try again
@@ -54,7 +56,7 @@ export function TrackingPlanList({ onEdit, onRefresh, onLoadRules }: TrackingPla
         </p>
         {listStatus === "idle" && (
           <button
-            onClick={onRefresh}
+            onClick={() => onRefresh()}
             className="mt-3 flex items-center gap-1.5 text-xs font-medium text-primary hover:underline"
           >
             <RefreshCw className="h-3 w-3" />
@@ -68,15 +70,18 @@ export function TrackingPlanList({ onEdit, onRefresh, onLoadRules }: TrackingPla
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
-        <p className="text-xs text-muted-foreground">
-          {trackingPlans.length} tracking plan{trackingPlans.length !== 1 ? "s" : ""} found
-        </p>
+        <div className="flex items-center gap-3">
+          <p className="text-xs text-muted-foreground">
+            {trackingPlans.length} tracking plan{trackingPlans.length !== 1 ? "s" : ""} found
+          </p>
+          <CacheAge meta={listMeta} />
+        </div>
         <button
-          onClick={onRefresh}
+          onClick={() => onRefresh(true)}
           className="flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
         >
           <RefreshCw className="h-3 w-3" />
-          Refresh
+          Refresh (live)
         </button>
       </div>
 

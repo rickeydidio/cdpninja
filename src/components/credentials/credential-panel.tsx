@@ -41,8 +41,10 @@ export function CredentialPanel() {
   )
   const setTrackingPlans = useTrackingPlanStore((s) => s.setTrackingPlans)
   const setPlanListStatus = useTrackingPlanStore((s) => s.setListStatus)
+  const setPlanListMeta = useTrackingPlanStore((s) => s.setListMeta)
   const setContracts = useContractStore((s) => s.setContracts)
   const setContractListStatus = useContractStore((s) => s.setListStatus)
+  const setContractListMeta = useContractStore((s) => s.setListMeta)
 
   // The credential values this panel edits, as one string to detect changes
   const fingerprint =
@@ -76,12 +78,14 @@ export function CredentialPanel() {
         if (res.success && res.trackingPlans) {
           setTrackingPlans(res.trackingPlans)
           setPlanListStatus("success")
+          setPlanListMeta({ cachedAt: res.cachedAt ?? Date.now(), fromCache: !!res.cached })
         } else error = res.error
       } else if (mode === "hightouch" && activeSection === "contracts" && htCreds) {
         const res = await listContracts(htCreds.apiKey)
         if (res.success && res.contracts) {
           setContracts(res.contracts)
           setContractListStatus("success")
+          setContractListMeta({ cachedAt: res.cachedAt ?? Date.now(), fromCache: !!res.cached })
         } else error = res.error
       }
       // Event forwarding cookies have no cheap check endpoint: close once complete.

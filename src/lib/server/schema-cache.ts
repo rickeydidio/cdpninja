@@ -28,6 +28,11 @@ export interface VendorResult {
   data: unknown
 }
 
+interface CachedEntry extends VendorResult {
+  /** Epoch ms when this entry was fetched from the vendor */
+  cachedAt: number
+}
+
 /** One-way fingerprint of a credential. Never reversible to the token. */
 export function tenantId(provider: CacheProvider, credential: string): string {
   return createHash("sha256").update(`${provider}:${credential}`).digest("hex").slice(0, 32)
@@ -51,16 +56,19 @@ export async function readThrough(opts: {
   /** Human-readable name for the Observability dashboard, e.g. "segment:rules" */
   name: string
   load: () => Promise<VendorResult>
-}): Promise<{ result: VendorResult; cache: CacheStatus; vendorMs: number }> {
+  /** Skip the cache read and fetch live (the fresh result is still cached) */
+  fresh?: boolean
+}): Promise<{ result: VendorResult; cache: CacheStatus; vendorMs: number; cachedAt: number }> {
   const tag = tenantTag(opts.provider, opts.credential)
   const key = `${tag}:${opts.resource}`
 
   let cache: ReturnType<typeof getCache> | null = null
   try {
     cache = getCache({ namespace: "cdpninja-schema" })
-    const hit = await cache.get(key)
+    const hit = opts.fresh ? null : ((await cache.get(key)) as CachedEntry | null)
     if (hit) {
-      return { result: hit as VendorResult, cache: "HIT", vendorMs: 0 }
+      const { cachedAt, ...result } = hit
+      return { result, cache: "HIT", vendorMs: 0, cachedAt: cachedAt ?? Date.now() }
     }
   } catch (err) {
     console.warn("[schema-cache] read failed, bypassing:", err instanceof Error ? err.message : err)
@@ -70,10 +78,12 @@ export async function readThrough(opts: {
   const started = Date.now()
   const result = await opts.load()
   const vendorMs = Date.now() - started
+  const cachedAt = Date.now()
 
   if (cache && result.ok) {
     try {
-      await cache.set(key, result, {
+      const entry: CachedEntry = { ...result, cachedAt }
+      await cache.set(key, entry, {
         ttl: SCHEMA_CACHE_TTL_SECONDS,
         tags: [tag],
         // Friendly name for the Observability dashboard (no tenant id in it)
@@ -84,7 +94,7 @@ export async function readThrough(opts: {
     }
   }
 
-  return { result, cache: cache ? "MISS" : "BYPASS", vendorMs }
+  return { result, cache: cache ? "MISS" : "BYPASS", vendorMs, cachedAt }
 }
 
 /** Expire every cached entry for this workspace. Safe to call on any write. */
@@ -97,12 +107,25 @@ export async function expireTenant(provider: CacheProvider, credential: string):
   }
 }
 
+/** True when the client asked to bypass the cache (`?fresh=1`). */
+export function wantsFresh(request: { nextUrl: URL }): boolean {
+  return request.nextUrl.searchParams.get("fresh") === "1"
+}
+
 /** JSON response with cache diagnostics headers for DevTools and demos. */
-export function cachedJson(result: VendorResult, cache: CacheStatus, vendorMs: number) {
+export function cachedJson(r: {
+  result: VendorResult
+  cache: CacheStatus
+  vendorMs: number
+  cachedAt: number
+}) {
+  const { result, cache, vendorMs, cachedAt } = r
   return NextResponse.json(result.data, {
     status: result.ok ? 200 : result.status,
     headers: {
       "x-cdpninja-cache": cache,
+      // When this data was fetched from the vendor (epoch ms), for "cached N min ago"
+      "x-cdpninja-cached-at": String(cachedAt),
       "Server-Timing": `vendor;dur=${vendorMs};desc="${cache}"`,
       // Per-tenant authenticated data: never let a shared CDN or browser cache it
       "Cache-Control": "private, no-store",

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
-import { readThrough, cachedJson, expireTenant, fetchVendorJson } from "@/lib/server/schema-cache"
+import { readThrough, cachedJson, wantsFresh, expireTenant, fetchVendorJson } from "@/lib/server/schema-cache"
 
 const HIGHTOUCH_CONTRACTS_URL = "https://api.hightouch.com/api/v1/events/contracts"
 
@@ -23,7 +23,8 @@ export async function GET(
       return NextResponse.json({ error: "Missing Hightouch API key" }, { status: 400 })
     }
 
-    const { result, cache, vendorMs } = await readThrough({
+    const cached = await readThrough({
+      fresh: wantsFresh(request),
       provider: "ht",
       credential: apiKey,
       resource: `contract:${id}`,
@@ -34,7 +35,7 @@ export async function GET(
           headers: buildHeaders(apiKey),
         }),
     })
-    return cachedJson(result, cache, vendorMs)
+    return cachedJson(cached)
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Proxy error" },
