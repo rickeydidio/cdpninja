@@ -1,5 +1,5 @@
 import { anthropic } from "@ai-sdk/anthropic"
-import { ToolLoopAgent, gateway, isStepCount, tool, type InferAgentUIMessage } from "ai"
+import { ToolLoopAgent, gateway, isStepCount, tool, type InferAgentUIMessage, type StopCondition } from "ai"
 import { z } from "zod"
 import { normalizeName, type PlanEvent, type PlanSnapshot } from "./plan"
 import {
@@ -8,6 +8,7 @@ import {
   type EventRecommendation,
   type PropertyRecommendation,
   type PropertyRef,
+  type SuggestedProperty,
   type TopEvent,
   type UseCase,
 } from "./types"
@@ -33,26 +34,29 @@ const TOP_EVENT_COUNT = 5
 const PROPS_PER_EVENT = 2
 const NEW_EVENT_COUNT = 2
 const MAX_USE_CASES_PER_STATUS = 5
+const MAX_STEPS = 16
 
 const INSTRUCTIONS = `You are a senior lifecycle marketing strategist reviewing a customer data tracking plan.
 Your recommendations must be grounded ONLY in the plan you can read with your tools. Never assume an event or property exists unless a tool shows it.
 
-Work in this order:
-1. Call getPlanOverview. Use getEventDetails if you need property types or descriptions.
-2. Call selectTopEvents once with the ${TOP_EVENT_COUNT} existing events with the most lifecycle marketing value (triggers, conversion signals, intent signals, churn signals). Prefer track events; identify/page only if they are clearly the strongest.
-3. For EACH of those top events, call recommendProperties once with exactly ${PROPS_PER_EVENT} "next best" properties the event does not already have. Pick the properties that unlock the most personalization or segmentation, follow the plan's existing naming convention (snake_case vs camelCase, Object Action event names), and give a realistic example value.
-4. Call recommendEvent ${NEW_EVENT_COUNT} times with the ${NEW_EVENT_COUNT} "next best" NEW events the plan is missing (for example a checkout or onboarding step that would unlock an abandonment or activation journey). Give each 2 to 5 properties.
-5. Call addUseCase for 3 to ${MAX_USE_CASES_PER_STATUS} use cases that work with the CURRENT plan, then 3 to ${MAX_USE_CASES_PER_STATUS} that become possible ONLY with your recommended additions. Each must list every event and property it needs; the tool decides whether it is ready or unlocked by checking the real plan, and rejects it if it needs anything that is neither in the plan nor recommended. Include audience logic, entry trigger, exit/conversion criteria, personalization tokens with fallbacks, and a KPI.
-   Use checkReadiness first when you are unsure whether something exists.
-6. Finish with a 2 to 3 sentence plain-text summary of the biggest opportunity. No markdown headings.
+Every turn must be a tool call. Work in this order, batching as shown:
+1. getPlanOverview. Use getEventDetails only if you need property types or descriptions.
+2. selectTopEvents, once, with the ${TOP_EVENT_COUNT} existing events with the most lifecycle marketing value (triggers, conversion, intent and churn signals). Prefer track events.
+3. recommendProperties, once, covering ALL ${TOP_EVENT_COUNT} top events, each with exactly ${PROPS_PER_EVENT} "next best" properties the event does not already have. Pick properties that unlock the most personalization or segmentation, follow the plan's naming convention, and give a realistic example value.
+4. recommendEvents, once, with the ${NEW_EVENT_COUNT} "next best" NEW events the plan is missing (for example a checkout or onboarding step that unlocks an abandonment or activation journey), each with 2 to 5 properties.
+5. addUseCases, once, with 6 to 10 use cases: about half that work with the CURRENT plan and half that need your recommended additions. List every event and property each one needs, using exact names. The tool checks each against the real plan, marks it ready or unlocked, and tells you which it rejected and why.
+6. If any use cases were rejected, or either group has fewer than 3, call addUseCases again with fixed or new ones.
+7. finish, with a 2 to 3 sentence plain-text summary of the biggest opportunity.
 
-If a tool returns ok:false, fix the input and call it again. Use exact event and property names from the plan.`
+Keep text fields short: one or two sentences each.
+If a tool rejects something, fix the input and call it again. Use exact event and property names from the plan.`
 
 type Recorded = {
   topEvents: TopEvent[]
   propertyRecs: PropertyRecommendation[]
   eventRecs: EventRecommendation[]
   useCases: UseCase[]
+  finished: boolean
 }
 
 const fail = (error: string) => ({ ok: false as const, error })
@@ -60,12 +64,27 @@ const fail = (error: string) => ({ ok: false as const, error })
 const suggestedPropertySchema = z.object({
   name: z.string().min(1).max(80),
   type: z.enum(["string", "number", "integer", "boolean", "array", "object"]),
-  reason: z.string().max(240).describe("One line on why this property matters for lifecycle marketing"),
-  example: z.string().max(80).optional().describe("Realistic example value"),
+  reason: z.string().describe("One line on why this property matters for lifecycle marketing"),
+  example: z.string().optional().describe("Realistic example value"),
 })
 
+/**
+ * Free text from the model. No max length in the schema: a schema rejection
+ * costs a whole agent step, so long text is trimmed server-side instead.
+ */
+const text = z.string()
+const clip = (s: string, n = 280) => (s.length > n ? `${s.slice(0, n - 1)}…` : s)
+const clipProp = (p: SuggestedProperty): SuggestedProperty => ({
+  ...p,
+  name: p.name.slice(0, 80),
+  reason: clip(p.reason),
+  example: p.example?.slice(0, 80),
+})
+const dedupeProps = (props: SuggestedProperty[]) =>
+  props.filter((p, i) => props.findIndex((q) => normalizeName(q.name) === normalizeName(p.name)) === i)
+
 export function createLifecycleAgent(plan: PlanSnapshot) {
-  const state: Recorded = { topEvents: [], propertyRecs: [], eventRecs: [], useCases: [] }
+  const state: Recorded = { topEvents: [], propertyRecs: [], eventRecs: [], useCases: [], finished: false }
 
   const byName = new Map<string, PlanEvent>()
   for (const e of plan.events) byName.set(normalizeName(e.name), e)
@@ -150,7 +169,7 @@ export function createLifecycleAgent(plan: PlanSnapshot) {
           .array(
             z.object({
               name: z.string(),
-              reason: z.string().max(240),
+              reason: text,
               stages: z.array(z.enum(LIFECYCLE_STAGES)).min(1).max(3),
             })
           )
@@ -165,92 +184,196 @@ export function createLifecycleAgent(plan: PlanSnapshot) {
         if (unknown.length) return fail(`Not in the plan: ${unknown.join(", ")}. Use exact names from getPlanOverview.`)
         const names = new Set(events.map((e) => normalizeName(e.name)))
         if (names.size !== events.length) return fail("Each event can only be selected once.")
-        state.topEvents = events.map((e, i) => ({ ...e, name: findEvent(e.name)!.name, rank: i + 1 }))
+        state.topEvents = events.map((e, i) => ({ ...e, reason: clip(e.reason), name: findEvent(e.name)!.name, rank: i + 1 }))
         return { ok: true as const, topEvents: state.topEvents }
       },
     }),
 
     recommendProperties: tool({
-      description: `Record exactly ${PROPS_PER_EVENT} next-best properties to add to one of the selected top events.`,
+      description: `Record ${PROPS_PER_EVENT} next-best properties for each selected top event, all in one call.`,
       inputSchema: z.object({
-        event: z.string(),
-        properties: z.array(suggestedPropertySchema).length(PROPS_PER_EVENT),
-        unlocks: z.string().max(200).describe("The lifecycle capability these properties unlock"),
-      }),
-      execute: async ({ event, properties, unlocks }) => {
-        const top = state.topEvents.find((t) => normalizeName(t.name) === normalizeName(event))
-        if (!top) return fail("Call selectTopEvents first, and only recommend properties for those events.")
-        if (state.propertyRecs.some((r) => r.event === top.name))
-          return fail(`Properties for "${top.name}" were already recommended.`)
-        const ev = findEvent(top.name)!
-        const existing = properties.filter((p) => hasProperty(ev, p.name)).map((p) => p.name)
-        if (existing.length) return fail(`"${top.name}" already has: ${existing.join(", ")}. Pick properties it lacks.`)
-        if (normalizeName(properties[0].name) === normalizeName(properties[1].name))
-          return fail("The two properties must be different.")
-        const rec = { event: top.name, properties, unlocks }
-        state.propertyRecs.push(rec)
-        return { ok: true as const, recommendation: rec }
-      },
-    }),
-
-    recommendEvent: tool({
-      description: `Record one next-best NEW event the plan is missing (${NEW_EVENT_COUNT} in total).`,
-      inputSchema: z.object({
-        name: z.string().min(1).max(80),
-        reason: z.string().max(240),
-        properties: z.array(suggestedPropertySchema).min(2).max(5),
-        unlocks: z.string().max(200),
-      }),
-      execute: async (input) => {
-        if (state.eventRecs.length >= NEW_EVENT_COUNT) return fail(`Only ${NEW_EVENT_COUNT} new events can be recommended.`)
-        if (findEvent(input.name)) return fail(`"${input.name}" already exists in the plan.`)
-        if (recommendedEvent(input.name)) return fail(`"${input.name}" was already recommended.`)
-        state.eventRecs.push(input)
-        return { ok: true as const, recommendation: input }
-      },
-    }),
-
-    addUseCase: tool({
-      description:
-        "Record a lifecycle use case. The server checks every requirement against the plan and marks it ready (works today) or unlocked (needs recommended additions).",
-      inputSchema: z.object({
-        title: z.string().max(80),
-        stage: z.enum(LIFECYCLE_STAGES),
-        channels: z.array(z.enum(CHANNELS)).min(1).max(4),
-        audience: z.string().max(240).describe("Who qualifies, as segment logic"),
-        entry: z.string().max(200).describe("Journey entry trigger"),
-        exit: z.string().max(200).describe("Exit or conversion criteria"),
-        requiredEvents: z.array(z.string()).min(1).max(6),
-        requiredProperties: z.array(z.object({ event: z.string(), property: z.string() })).max(10),
-        personalization: z
-          .array(z.object({ token: z.string().max(60), source: z.string().max(120), fallback: z.string().max(80) }))
-          .max(5),
-        kpi: z.string().max(120),
-      }),
-      execute: async (input) => {
-        const { missing, unlockedBy } = assess(input.requiredEvents, input.requiredProperties)
-        if (missing.length)
-          return fail(
-            `Needs ${missing.join(", ")}, which is neither in the plan nor recommended. Drop it, use what exists, or recommend it first.`
+        recommendations: z
+          .array(
+            z.object({
+              event: z.string(),
+              properties: z.array(suggestedPropertySchema).min(1).max(PROPS_PER_EVENT + 1),
+              unlocks: text.describe("The lifecycle capability these properties unlock"),
+            })
           )
-        const status: UseCase["status"] = unlockedBy.length ? "unlocked" : "ready"
-        if (state.useCases.filter((u) => u.status === status).length >= MAX_USE_CASES_PER_STATUS)
-          return fail(`Already have ${MAX_USE_CASES_PER_STATUS} ${status} use cases.`)
-        if (state.useCases.some((u) => normalizeName(u.title) === normalizeName(input.title)))
-          return fail("A use case with this title already exists.")
-        const useCase: UseCase = { ...input, status, unlockedBy }
-        state.useCases.push(useCase)
-        return { ok: true as const, useCase }
+          .min(1)
+          .max(TOP_EVENT_COUNT),
+      }),
+      execute: async ({ recommendations }) => {
+        if (!state.topEvents.length) return fail("Call selectTopEvents first.")
+        const accepted: PropertyRecommendation[] = []
+        const rejected: { event: string; error: string }[] = []
+        for (const r of recommendations) {
+          const top = state.topEvents.find((t) => normalizeName(t.name) === normalizeName(r.event))
+          if (!top) {
+            rejected.push({ event: r.event, error: "Not one of the selected top events." })
+            continue
+          }
+          if (state.propertyRecs.some((x) => x.event === top.name)) {
+            rejected.push({ event: top.name, error: "Already recommended." })
+            continue
+          }
+          const ev = findEvent(top.name)!
+          const fresh = dedupeProps(r.properties).filter((p) => !hasProperty(ev, p.name))
+          if (fresh.length < PROPS_PER_EVENT) {
+            rejected.push({
+              event: top.name,
+              error: `Needs ${PROPS_PER_EVENT} different properties the event doesn't already have (it has: ${ev.properties.map((p) => p.name).join(", ") || "none"}).`,
+            })
+            continue
+          }
+          const rec = { event: top.name, properties: fresh.slice(0, PROPS_PER_EVENT).map(clipProp), unlocks: clip(r.unlocks) }
+          state.propertyRecs.push(rec)
+          accepted.push(rec)
+        }
+        const missing = state.topEvents.filter((t) => !state.propertyRecs.some((r) => r.event === t.name)).map((t) => t.name)
+        return { ok: true as const, accepted, rejected, stillNeeded: missing }
+      },
+    }),
+
+    recommendEvents: tool({
+      description: `Record the ${NEW_EVENT_COUNT} next-best NEW events the plan is missing, in one call.`,
+      inputSchema: z.object({
+        events: z
+          .array(
+            z.object({
+              name: z.string().min(1),
+              reason: text,
+              properties: z.array(suggestedPropertySchema).min(1).max(6),
+              unlocks: text,
+            })
+          )
+          .min(1)
+          .max(NEW_EVENT_COUNT + 1),
+      }),
+      execute: async ({ events }) => {
+        const accepted: EventRecommendation[] = []
+        const rejected: { name: string; error: string }[] = []
+        for (const e of events) {
+          if (state.eventRecs.length >= NEW_EVENT_COUNT) {
+            rejected.push({ name: e.name, error: `Only ${NEW_EVENT_COUNT} new events can be recommended.` })
+          } else if (findEvent(e.name)) {
+            rejected.push({ name: e.name, error: "Already exists in the plan." })
+          } else if (recommendedEvent(e.name)) {
+            rejected.push({ name: e.name, error: "Already recommended." })
+          } else {
+            const rec = {
+              name: e.name.slice(0, 80),
+              reason: clip(e.reason),
+              properties: dedupeProps(e.properties).slice(0, 5).map(clipProp),
+              unlocks: clip(e.unlocks),
+            }
+            state.eventRecs.push(rec)
+            accepted.push(rec)
+          }
+        }
+        return { ok: true as const, accepted, rejected }
+      },
+    }),
+
+    addUseCases: tool({
+      description:
+        "Record lifecycle use cases in one call. The server checks every requirement against the plan and marks each ready (works today) or unlocked (needs recommended additions), or rejects it with the reason.",
+      inputSchema: z.object({
+        useCases: z
+          .array(
+            z.object({
+              title: z.string(),
+              stage: z.enum(LIFECYCLE_STAGES),
+              channels: z.array(z.enum(CHANNELS)).min(1).max(4),
+              audience: text.describe("Who qualifies, as segment logic"),
+              entry: text.describe("Journey entry trigger"),
+              exit: text.describe("Exit or conversion criteria"),
+              requiredEvents: z.array(z.string()).min(1).max(6),
+              requiredProperties: z.array(z.object({ event: z.string(), property: z.string() })).max(10).default([]),
+              personalization: z
+                .array(z.object({ token: z.string(), source: z.string(), fallback: z.string() }))
+                .max(5)
+                .default([]),
+              kpi: text,
+            })
+          )
+          .min(1)
+          .max(12),
+      }),
+      execute: async ({ useCases }) => {
+        const accepted: UseCase[] = []
+        const rejected: { title: string; error: string }[] = []
+        for (const input of useCases) {
+          const { missing, unlockedBy } = assess(input.requiredEvents, input.requiredProperties)
+          if (missing.length) {
+            rejected.push({
+              title: input.title,
+              error: `Needs ${missing.join(", ")}, which is neither in the plan nor recommended. Use what exists, or drop it.`,
+            })
+            continue
+          }
+          const status: UseCase["status"] = unlockedBy.length ? "unlocked" : "ready"
+          if (state.useCases.filter((u) => u.status === status).length >= MAX_USE_CASES_PER_STATUS) {
+            rejected.push({ title: input.title, error: `Already have ${MAX_USE_CASES_PER_STATUS} ${status} use cases.` })
+            continue
+          }
+          if (state.useCases.some((u) => normalizeName(u.title) === normalizeName(input.title))) {
+            rejected.push({ title: input.title, error: "Duplicate title." })
+            continue
+          }
+          const useCase: UseCase = {
+            ...input,
+            title: input.title.slice(0, 80),
+            audience: clip(input.audience),
+            entry: clip(input.entry),
+            exit: clip(input.exit),
+            kpi: clip(input.kpi),
+            personalization: input.personalization.map((t) => ({
+              token: t.token.slice(0, 60),
+              source: t.source.slice(0, 120),
+              fallback: t.fallback.slice(0, 80),
+            })),
+            status,
+            unlockedBy,
+          }
+          state.useCases.push(useCase)
+          accepted.push(useCase)
+        }
+        const ready = state.useCases.filter((u) => u.status === "ready").length
+        return { ok: true as const, accepted, rejected, totals: { ready, unlocked: state.useCases.length - ready } }
+      },
+    }),
+
+    finish: tool({
+      description: "Call last, with a 2 to 3 sentence plain-text summary of the biggest opportunity.",
+      inputSchema: z.object({ summary: z.string() }),
+      execute: async ({ summary }) => {
+        if (!state.useCases.length) return fail("No use cases recorded yet. Call addUseCases first.")
+        state.finished = true
+        return { ok: true as const, summary: summary.slice(0, 600) }
       },
     }),
   }
+
+  // Stop as soon as finish succeeds; the step cap is only a safety net
+  const finished: StopCondition<typeof tools> = () => state.finished
 
   return new ToolLoopAgent({
     model: LIFECYCLE_PROVIDER === "anthropic" ? anthropic(LIFECYCLE_MODEL) : gateway(LIFECYCLE_MODEL),
     instructions: INSTRUCTIONS,
     tools,
-    stopWhen: isStepCount(20),
-    maxOutputTokens: 4096,
+    // Every step must call a tool, so the model can't end the run with text
+    // before it has mapped use cases (that's how use cases went missing)
+    toolChoice: "required",
+    stopWhen: [finished, isStepCount(MAX_STEPS)],
+    maxOutputTokens: 8192,
+    prepareStep: ({ stepNumber }) => {
+      // Running low on steps with no use cases yet: only allow the tools that finish the job
+      if (stepNumber >= MAX_STEPS - 4 && !state.useCases.length)
+        return { activeTools: ["addUseCases", "checkReadiness"] }
+      if (stepNumber >= MAX_STEPS - 2 && state.useCases.length) return { activeTools: ["finish"] }
+      return {}
+    },
   })
 }
 

@@ -105,8 +105,12 @@ export async function POST(request: NextRequest) {
         ? ({ cachedAt: startedAt, fromCache: false, runsLeftThisHour: rate.runsLeftThisHour } satisfies RunMetadata)
         : undefined,
     onFinish: async ({ responseMessage, isAborted, finishReason }) => {
-      // Cache only complete runs, so a stopped or failed run can be retried
-      if (!isAborted && finishReason === "stop") await setCachedRun(key, responseMessage)
+      // Cache only runs that reached finish (which requires at least one use
+      // case), so a stopped, failed or incomplete run can be retried
+      const completed = responseMessage.parts.some(
+        (p) => p.type === "tool-finish" && "state" in p && p.state === "output-available" && (p.output as { ok?: boolean })?.ok
+      )
+      if (!isAborted && completed) await setCachedRun(key, responseMessage)
       // A run that ended in an error doesn't count toward the limits
       else if (!isAborted && finishReason === "error") await rate.refund()
     },

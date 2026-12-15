@@ -20,7 +20,7 @@ import type { UIMessage } from "ai"
 const NS = "cdpninja-agent"
 const RESULT_TTL_SECONDS = 24 * 60 * 60
 /** Bump when the prompt or tools change, so old cached results aren't served */
-const PROMPT_VERSION = "lifecycle-v1"
+const PROMPT_VERSION = "lifecycle-v2"
 
 const num = (v: string | undefined, d: number) => {
   const n = Number(v)
