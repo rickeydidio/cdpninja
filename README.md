@@ -6,7 +6,7 @@ Bulk-create and manage Hightouch and Segment syncs, contracts, and tracking plan
 
 | What | Where it lives | How long |
 | --- | --- | --- |
-| API tokens, cookies | Browser memory only (Zustand). Sent per request, never stored server-side, never in a cache key | Until tab close or 30 min inactivity |
+| API tokens, cookies | This tab's `sessionStorage` (survives reload, not tab close). Sent per request, never stored server-side, never in a cache key | Until tab close or 30 min inactivity |
 | Schema metadata (tracking plans, rules, event contracts) | Vercel Runtime Cache, in the function's region | Up to 10 minutes (`SCHEMA_CACHE_TTL_SECONDS`) |
 | Event payloads, customer data | Never touched by CDP Ninja | n/a |
 
@@ -17,7 +17,7 @@ Bulk-create and manage Hightouch and Segment syncs, contracts, and tracking plan
 - **Invalidation:**
   1. TTL: every entry expires 10 minutes after it was written.
   2. On save: any create, update, or delete expires that workspace's tag immediately, so the next read is fresh.
-  3. On disconnect: clearing credentials (tab close or 30 min idle) calls `DELETE /api/cache`, which expires the workspace's tag.
+  3. On disconnect: when credentials clear after 30 min idle, the app calls `DELETE /api/cache`, which expires the workspace's tag. Closing the tab drops credentials immediately; the cached schema then ages out within the 10-minute TTL.
 - **Completeness:** Segment lists follow cursor pagination to the end before caching, so plans with more than 200 rules load in full.
 - **Diagnostics:** responses carry `x-cdpninja-cache: HIT|MISS|BYPASS` and `Server-Timing: vendor;dur=<ms>`. Runtime Cache stats (hit rate, tags) are in the Vercel dashboard under Observability, Runtime Cache.
 - **Not cached:** the Hightouch GraphQL proxy (event forwarding), which uses session cookies.
