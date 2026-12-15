@@ -44,7 +44,7 @@ export function TrackingPlanManager() {
     if (res.success && res.trackingPlans) {
       setTrackingPlans(res.trackingPlans)
       setListStatus("success")
-      toast.success(`Loaded ${res.trackingPlans.length} tracking plan(s)`)
+      toast.success(`Loaded ${res.trackingPlans.length} tracking plan(s)${res.cached ? " (from cache)" : ""}`)
     } else {
       setListStatus("error", res.error)
       toast.error(res.error || "Failed to fetch tracking plans")

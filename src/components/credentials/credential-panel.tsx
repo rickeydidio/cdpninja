@@ -97,7 +97,7 @@ function HightouchCookieForm() {
         onToggleShow={() => setShowUserId(!showUserId)}
       />
       <p className="text-[11px] text-muted-foreground">
-        Credentials are stored in memory only and cleared on page close or 30 min inactivity.
+        Credentials stay in browser memory only and clear on page close or 30 min inactivity. Schema metadata (never tokens or customer data) is cached server-side for up to 10 min.
       </p>
     </div>
   )
@@ -131,7 +131,7 @@ function HightouchApiKeyForm() {
         onToggleShow={() => setShowKey(!showKey)}
       />
       <p className="text-[11px] text-muted-foreground">
-        Credentials are stored in memory only and cleared on page close or 30 min inactivity.
+        Credentials stay in browser memory only and clear on page close or 30 min inactivity. Schema metadata (never tokens or customer data) is cached server-side for up to 10 min.
       </p>
     </div>
   )
@@ -168,7 +168,7 @@ function SegmentForm() {
         onToggleShow={() => setShowToken(!showToken)}
       />
       <p className="text-[11px] text-muted-foreground">
-        Credentials are stored in memory only and cleared on page close or 30 min inactivity.
+        Credentials stay in browser memory only and clear on page close or 30 min inactivity. Schema metadata (never tokens or customer data) is cached server-side for up to 10 min.
       </p>
     </div>
   )

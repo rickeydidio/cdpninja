@@ -148,7 +148,7 @@ export function HelpModal() {
             </ol>
 
             <p className="mt-5 text-[11px] text-muted-foreground">
-              Tip: credentials are never persisted — they live in memory only and clear on page close or 30 min of inactivity.
+              Tip: credentials are never persisted — they live in browser memory only and clear on page close or 30 min of inactivity. Schema metadata (tracking plans, rules, contracts) is cached server-side for up to 10 minutes, keyed to a one-way fingerprint of your credential, and cleared on any save or disconnect.
             </p>
           </div>
         </div>

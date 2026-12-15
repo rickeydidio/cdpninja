@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
+import { readThrough, cachedJson, expireTenant, fetchVendorJson } from "@/lib/server/schema-cache"
 
 const HIGHTOUCH_CONTRACTS_URL = "https://api.hightouch.com/api/v1/events/contracts"
 
@@ -18,23 +19,14 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "Missing Hightouch API key" }, { status: 400 })
     }
 
-    const response = await fetch(HIGHTOUCH_CONTRACTS_URL, {
-      method: "GET",
-      headers: buildHeaders(apiKey),
+    const { result, cache, vendorMs } = await readThrough({
+      provider: "ht",
+      credential: apiKey,
+      resource: "contracts",
+      name: "hightouch:contracts",
+      load: () => fetchVendorJson(HIGHTOUCH_CONTRACTS_URL, { method: "GET", headers: buildHeaders(apiKey) }),
     })
-
-    const text = await response.text()
-    let data: unknown
-    try {
-      data = JSON.parse(text)
-    } catch {
-      return NextResponse.json(
-        { error: `Hightouch returned non-JSON (HTTP ${response.status}): ${text.slice(0, 500)}` },
-        { status: 502 }
-      )
-    }
-    if (!response.ok) return NextResponse.json(data, { status: response.status })
-    return NextResponse.json(data)
+    return cachedJson(result, cache, vendorMs)
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Proxy error" },
@@ -62,6 +54,7 @@ export async function POST(request: NextRequest) {
       headers: buildHeaders(apiKey),
       body: JSON.stringify(payload),
     })
+    await expireTenant("ht", apiKey)
 
     const text = await response.text()
     let data: unknown

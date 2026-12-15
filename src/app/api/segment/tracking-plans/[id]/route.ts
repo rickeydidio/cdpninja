@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
+import { readThrough, cachedJson, expireTenant, fetchVendorJson } from "@/lib/server/schema-cache"
 
 const SEGMENT_API_BASE = "https://api.segmentapis.com"
 
@@ -23,14 +24,18 @@ export async function GET(
       return NextResponse.json({ error: "Missing Segment API token" }, { status: 400 })
     }
 
-    const response = await fetch(`${SEGMENT_API_BASE}/tracking-plans/${id}`, {
-      method: "GET",
-      headers: buildHeaders(apiToken),
+    const { result, cache, vendorMs } = await readThrough({
+      provider: "seg",
+      credential: apiToken,
+      resource: `plan:${id}`,
+      name: "segment:tracking-plan",
+      load: () =>
+        fetchVendorJson(`${SEGMENT_API_BASE}/tracking-plans/${encodeURIComponent(id)}`, {
+          method: "GET",
+          headers: buildHeaders(apiToken),
+        }),
     })
-
-    const data = await response.json()
-    if (!response.ok) return NextResponse.json(data, { status: response.status })
-    return NextResponse.json(data)
+    return cachedJson(result, cache, vendorMs)
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Proxy error" },
@@ -62,6 +67,7 @@ export async function PATCH(
       headers: buildHeaders(apiToken),
       body: JSON.stringify(payload),
     })
+    await expireTenant("seg", apiToken)
 
     const data = await response.json()
     if (!response.ok) return NextResponse.json(data, { status: response.status })
@@ -91,6 +97,7 @@ export async function DELETE(
       method: "DELETE",
       headers: buildHeaders(apiToken),
     })
+    await expireTenant("seg", apiToken)
 
     if (response.status === 204) return NextResponse.json({ success: true })
     const data = await response.json()

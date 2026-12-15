@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
+import { readThrough, cachedJson, expireTenant, fetchAllSegmentPages } from "@/lib/server/schema-cache"
 
 const SEGMENT_API_BASE = "https://api.segmentapis.com"
 
@@ -23,19 +24,19 @@ export async function GET(
       return NextResponse.json({ error: "Missing Segment API token" }, { status: 400 })
     }
 
-    const pagination = request.nextUrl.searchParams.get("pagination") || ""
-    const url = pagination
-      ? `${SEGMENT_API_BASE}/tracking-plans/${id}/rules?pagination.count=200&pagination.cursor=${encodeURIComponent(pagination)}`
-      : `${SEGMENT_API_BASE}/tracking-plans/${id}/rules?pagination.count=200`
-
-    const response = await fetch(url, {
-      method: "GET",
-      headers: buildHeaders(apiToken),
+    const { result, cache, vendorMs } = await readThrough({
+      provider: "seg",
+      credential: apiToken,
+      resource: `plan:${id}:rules`,
+      name: "segment:rules",
+      load: () =>
+        fetchAllSegmentPages(
+          `${SEGMENT_API_BASE}/tracking-plans/${encodeURIComponent(id)}/rules`,
+          "rules",
+          buildHeaders(apiToken)
+        ),
     })
-
-    const data = await response.json()
-    if (!response.ok) return NextResponse.json(data, { status: response.status })
-    return NextResponse.json(data)
+    return cachedJson(result, cache, vendorMs)
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Proxy error" },
@@ -63,6 +64,7 @@ export async function PUT(
       headers: buildHeaders(apiToken),
       body: JSON.stringify(payload),
     })
+    await expireTenant("seg", apiToken)
 
     const data = await response.json()
     if (!response.ok) return NextResponse.json(data, { status: response.status })
@@ -94,6 +96,7 @@ export async function PATCH(
       headers: buildHeaders(apiToken),
       body: JSON.stringify(payload),
     })
+    await expireTenant("seg", apiToken)
 
     const data = await response.json()
     if (!response.ok) return NextResponse.json(data, { status: response.status })

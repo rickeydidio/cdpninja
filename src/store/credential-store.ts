@@ -1,6 +1,22 @@
 import { create } from 'zustand'
 import type { HightouchCredentials, SegmentCredentials } from '@/types'
 
+/**
+ * Ask the server to expire this user's cached schema metadata.
+ * Fire-and-forget with keepalive so it still runs during tab close.
+ */
+function purgeServerCache(segmentToken?: string, hightouchKey?: string) {
+  if (!segmentToken && !hightouchKey) return
+  const headers: Record<string, string> = {}
+  if (segmentToken) headers['x-segment-token'] = segmentToken
+  if (hightouchKey) headers['x-ht-api-key'] = hightouchKey
+  try {
+    fetch('/api/cache', { method: 'DELETE', headers, keepalive: true }).catch(() => {})
+  } catch {
+    // Best effort: the 10-minute TTL still bounds how long anything is cached
+  }
+}
+
 interface CredentialStore {
   hightouchCredentials: HightouchCredentials | null
   segmentCredentials: SegmentCredentials | null
@@ -29,12 +45,15 @@ export const useCredentialStore = create<CredentialStore>((set, get) => ({
   setSegmentCredentials: (creds) =>
     set({ segmentCredentials: creds, lastActivity: Date.now() }),
 
-  clearAll: () =>
+  clearAll: () => {
+    const { segmentCredentials, hightouchCredentials } = get()
+    purgeServerCache(segmentCredentials?.apiToken, hightouchCredentials?.apiKey)
     set({
       hightouchCredentials: null,
       segmentCredentials: null,
       lastActivity: 0,
-    }),
+    })
+  },
 
   hasHightouchCookieCredentials: () => {
     const creds = get().hightouchCredentials

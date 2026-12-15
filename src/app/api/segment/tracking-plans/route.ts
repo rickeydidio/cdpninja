@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
+import { readThrough, cachedJson, expireTenant, fetchAllSegmentPages } from "@/lib/server/schema-cache"
 
 const SEGMENT_API_BASE = "https://api.segmentapis.com"
 
@@ -10,7 +11,7 @@ function buildHeaders(apiToken: string) {
   }
 }
 
-/** GET  /api/segment/tracking-plans  →  List Tracking Plans */
+/** GET  /api/segment/tracking-plans  →  List Tracking Plans (all pages, cached) */
 export async function GET(request: NextRequest) {
   try {
     const apiToken = request.headers.get("x-segment-token") ?? ""
@@ -19,19 +20,15 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "Missing Segment API token" }, { status: 400 })
     }
 
-    const pagination = request.nextUrl.searchParams.get("pagination") || ""
-    const url = pagination
-      ? `${SEGMENT_API_BASE}/tracking-plans?pagination.count=200&pagination.cursor=${encodeURIComponent(pagination)}`
-      : `${SEGMENT_API_BASE}/tracking-plans?pagination.count=200`
-
-    const response = await fetch(url, {
-      method: "GET",
-      headers: buildHeaders(apiToken),
+    const { result, cache, vendorMs } = await readThrough({
+      provider: "seg",
+      credential: apiToken,
+      resource: "tracking-plans",
+      name: "segment:tracking-plans",
+      load: () =>
+        fetchAllSegmentPages(`${SEGMENT_API_BASE}/tracking-plans`, "trackingPlans", buildHeaders(apiToken)),
     })
-
-    const data = await response.json()
-    if (!response.ok) return NextResponse.json(data, { status: response.status })
-    return NextResponse.json(data)
+    return cachedJson(result, cache, vendorMs)
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Proxy error" },
@@ -64,6 +61,8 @@ export async function POST(request: NextRequest) {
       headers: buildHeaders(apiToken),
       body: outboundBody,
     })
+
+    await expireTenant("seg", apiToken)
 
     const data = await response.json()
     if (!response.ok) {

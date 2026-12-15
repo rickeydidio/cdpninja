@@ -43,7 +43,7 @@ export function ContractManager() {
     if (res.success && res.contracts) {
       setContracts(res.contracts)
       setListStatus("success")
-      toast.success(`Loaded ${res.contracts.length} contract(s)`)
+      toast.success(`Loaded ${res.contracts.length} contract(s)${res.cached ? " (from cache)" : ""}`)
     } else {
       setListStatus("error", res.error)
       toast.error(res.error || "Failed to fetch contracts")

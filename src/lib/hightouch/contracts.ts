@@ -192,7 +192,7 @@ export function contractEventToFormDef(
 /** List all event contracts in the workspace. */
 export async function listContracts(
   apiKey: string
-): Promise<{ success: boolean; contracts?: Contract[]; error?: string }> {
+): Promise<{ success: boolean; contracts?: Contract[]; cached?: boolean; error?: string }> {
   try {
     const response = await fetch("/api/hightouch/contracts", {
       method: "GET",
@@ -207,7 +207,8 @@ export async function listContracts(
     const data = await response.json()
     // The API may return { data: [...] } or an array directly
     const contracts = Array.isArray(data) ? data : data.data ?? []
-    return { success: true, contracts }
+    const cached = response.headers.get("x-cdpninja-cache") === "HIT"
+    return { success: true, contracts, cached }
   } catch (err) {
     return { success: false, error: err instanceof Error ? err.message : "Unknown error" }
   }

@@ -199,7 +199,7 @@ export function ruleToFormDef(rule: TrackingPlanRule, index: number): TrackingPl
 /** List all tracking plans in the workspace. */
 export async function listTrackingPlans(
   credentials: SegmentCredentials
-): Promise<{ success: boolean; trackingPlans?: TrackingPlan[]; error?: string }> {
+): Promise<{ success: boolean; trackingPlans?: TrackingPlan[]; cached?: boolean; error?: string }> {
   try {
     const response = await fetch("/api/segment/tracking-plans", {
       method: "GET",
@@ -213,7 +213,8 @@ export async function listTrackingPlans(
 
     const data = await response.json()
     const trackingPlans = data.data?.trackingPlans || data.trackingPlans || []
-    return { success: true, trackingPlans }
+    const cached = response.headers.get("x-cdpninja-cache") === "HIT"
+    return { success: true, trackingPlans, cached }
   } catch (err) {
     return { success: false, error: err instanceof Error ? err.message : "Unknown error" }
   }
