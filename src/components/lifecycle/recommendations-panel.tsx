@@ -19,6 +19,10 @@ interface Results {
   summary: string
   activity: string | null
   meta: RunMetadata | null
+  /** Use cases the server rejected (latest reason per title), for explaining an empty result */
+  rejectedUseCases: { title: string; error: string }[]
+  /** The agent called finish successfully */
+  finished: boolean
 }
 
 const ACTIVITY: Record<string, string> = {
@@ -27,17 +31,19 @@ const ACTIVITY: Record<string, string> = {
   checkReadiness: "Checking requirements against the plan",
   selectTopEvents: "Picking the top 5 events",
   recommendProperties: "Recommending next-best properties",
-  recommendEvent: "Recommending next-best new events",
-  addUseCase: "Mapping use cases",
+  recommendEvents: "Recommending next-best new events",
+  addUseCases: "Mapping use cases",
+  finish: "Wrapping up",
 }
 
 /** Pull the accepted (server-validated) results out of the streamed message */
 function collect(messages: LifecycleAgentUIMessage[]): Results {
-  const r: Results = { topEvents: [], propertyRecs: [], eventRecs: [], useCases: [], summary: "", activity: null, meta: null }
+  const r: Results = { topEvents: [], propertyRecs: [], eventRecs: [], useCases: [], summary: "", activity: null, meta: null, rejectedUseCases: [], finished: false }
   const last = [...messages].reverse().find((m) => m.role === "assistant")
   if (!last) return r
   r.meta = (last.metadata as RunMetadata | undefined) ?? null
   const texts: string[] = []
+  const rejected: { title: string; error: string }[] = []
   for (const part of last.parts) {
     if (part.type === "text") {
       texts.push(part.text)
@@ -52,18 +58,30 @@ function collect(messages: LifecycleAgentUIMessage[]): Results {
         if (part.output.ok) r.topEvents = part.output.topEvents
         break
       case "tool-recommendProperties":
-        if (part.output.ok) r.propertyRecs.push(part.output.recommendation)
+        if (part.output.ok) r.propertyRecs.push(...part.output.accepted)
         break
-      case "tool-recommendEvent":
-        if (part.output.ok) r.eventRecs.push(part.output.recommendation)
+      case "tool-recommendEvents":
+        if (part.output.ok) r.eventRecs.push(...part.output.accepted)
         break
-      case "tool-addUseCase":
-        if (part.output.ok) r.useCases.push(part.output.useCase)
+      case "tool-addUseCases":
+        if (part.output.ok) {
+          r.useCases.push(...part.output.accepted)
+          rejected.push(...part.output.rejected)
+        }
+        break
+      case "tool-finish":
+        if (part.output.ok) {
+          r.summary = part.output.summary
+          r.finished = true
+        }
         break
     }
   }
-  // Only the final text block is the summary; earlier text is the agent thinking aloud
-  r.summary = texts.at(-1)?.trim() ?? ""
+  // Older runs (and saved results) ended with a text summary instead of finish
+  if (!r.summary) r.summary = texts.at(-1)?.trim() ?? ""
+  const accepted = new Set(r.useCases.map((u) => u.title))
+  const latest = new Map(rejected.filter((x) => !accepted.has(x.title)).map((x) => [x.title, x.error]))
+  r.rejectedUseCases = [...latest].map(([title, error]) => ({ title, error }))
   return r
 }
 
@@ -273,6 +291,15 @@ export function RecommendationsPanel({
             {results.summary && !running && (
               <p className="rounded-md bg-muted/50 p-3 text-xs leading-relaxed text-muted-foreground">{results.summary}</p>
             )}
+            {!running && !err && results.meta && results.useCases.length === 0 && (
+              <EmptyUseCasesNotice rejected={results.rejectedUseCases} finished={results.finished} onRerun={() => run({ fresh: true })} />
+            )}
+            {!running && results.useCases.length > 0 && results.rejectedUseCases.length > 0 && (
+              <p className="text-[11px] text-muted-foreground">
+                {results.rejectedUseCases.length} more idea{results.rejectedUseCases.length === 1 ? "" : "s"} didn&apos;t pass the check
+                against your plan and {results.rejectedUseCases.length === 1 ? "is" : "are"} hidden.
+              </p>
+            )}
             <Section
               icon={<CheckCircle2 className="h-4 w-4 text-success" />}
               title="Ready now"
@@ -331,6 +358,47 @@ export function RecommendationsPanel({
         )}
       </div>
     </aside>
+  )
+}
+
+/** Explains an empty Use cases tab instead of showing nothing */
+function EmptyUseCasesNotice({
+  rejected,
+  finished,
+  onRerun,
+}: {
+  rejected: { title: string; error: string }[]
+  finished: boolean
+  onRerun: () => void
+}) {
+  return (
+    <div className="space-y-2 rounded-md border border-warning/40 bg-warning/5 p-3 text-xs">
+      <p className="font-medium">No use cases this run</p>
+      {rejected.length > 0 ? (
+        <>
+          <p className="text-muted-foreground">
+            The agent proposed {rejected.length} use case{rejected.length === 1 ? "" : "s"}, but none passed the check against
+            your plan:
+          </p>
+          <ul className="space-y-1">
+            {rejected.slice(0, 5).map((r) => (
+              <li key={r.title}>
+                <span className="font-medium">{r.title}:</span> <span className="text-muted-foreground">{r.error}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <p className="text-muted-foreground">
+          {finished
+            ? "The agent finished without proposing any use cases."
+            : "The agent stopped before it got to use cases (it ran out of steps, or the run was interrupted)."}
+        </p>
+      )}
+      <button type="button" onClick={onRerun} className="font-medium text-primary hover:underline">
+        Re-run
+      </button>
+    </div>
   )
 }
 
