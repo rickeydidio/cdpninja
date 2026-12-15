@@ -4,17 +4,19 @@ import { useState } from "react"
 import type { Contract, ContractEvent } from "@/types"
 import { useContractStore } from "@/store/contract-store"
 import { cn } from "@/lib/utils"
+import { CacheAge } from "@/components/shared/cache-age"
 import { ChevronDown, RefreshCw, FileText, AlertCircle, Shield, ShieldAlert, ShieldCheck } from "lucide-react"
 
 interface ContractListProps {
   onEdit: (contract: Contract) => void
-  onRefresh: () => void
+  onRefresh: (fresh?: boolean) => void
 }
 
 export function ContractList({ onEdit, onRefresh }: ContractListProps) {
   const contracts = useContractStore((s) => s.contracts)
   const listStatus = useContractStore((s) => s.listStatus)
   const listError = useContractStore((s) => s.listError)
+  const listMeta = useContractStore((s) => s.listMeta)
 
   if (listStatus === "loading") {
     return (
@@ -32,7 +34,7 @@ export function ContractList({ onEdit, onRefresh }: ContractListProps) {
         <p className="text-sm text-destructive font-medium">Failed to load contracts</p>
         <p className="text-xs text-muted-foreground mt-1">{listError}</p>
         <button
-          onClick={onRefresh}
+          onClick={() => onRefresh(true)}
           className="mt-3 text-xs font-medium text-primary hover:underline"
         >
           Try again
@@ -53,7 +55,7 @@ export function ContractList({ onEdit, onRefresh }: ContractListProps) {
         </p>
         {listStatus === "idle" && (
           <button
-            onClick={onRefresh}
+            onClick={() => onRefresh()}
             className="mt-3 flex items-center gap-1.5 text-xs font-medium text-primary hover:underline"
           >
             <RefreshCw className="h-3 w-3" />
@@ -67,15 +69,18 @@ export function ContractList({ onEdit, onRefresh }: ContractListProps) {
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
-        <p className="text-xs text-muted-foreground">
-          {contracts.length} contract{contracts.length !== 1 ? "s" : ""} found
-        </p>
+        <div className="flex items-center gap-3">
+          <p className="text-xs text-muted-foreground">
+            {contracts.length} contract{contracts.length !== 1 ? "s" : ""} found
+          </p>
+          <CacheAge meta={listMeta} />
+        </div>
         <button
-          onClick={onRefresh}
+          onClick={() => onRefresh(true)}
           className="flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
         >
           <RefreshCw className="h-3 w-3" />
-          Refresh
+          Refresh (live)
         </button>
       </div>
 

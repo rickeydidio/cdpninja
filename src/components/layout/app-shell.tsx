@@ -22,6 +22,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     )
   }, [mode])
 
+  // Restore credentials from this tab's sessionStorage (survives reload, not tab close).
+  // If the tab sat idle past the timeout before the reload, clear instead of restoring.
+  useEffect(() => {
+    void Promise.resolve(useCredentialStore.persist.rehydrate()).then(() => {
+      const { lastActivity } = useCredentialStore.getState()
+      if (lastActivity && Date.now() - lastActivity > INACTIVITY_TIMEOUT) {
+        clearAll()
+      } else {
+        updateActivity()
+      }
+    })
+  }, [clearAll, updateActivity])
+
   // Track activity & auto-clear on inactivity
   useEffect(() => {
     const onActivity = () => updateActivity()
@@ -41,13 +54,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       clearInterval(interval)
     }
   }, [clearAll, updateActivity])
-
-  // Clear credentials on tab close
-  useEffect(() => {
-    const onBeforeUnload = () => clearAll()
-    window.addEventListener("beforeunload", onBeforeUnload)
-    return () => window.removeEventListener("beforeunload", onBeforeUnload)
-  }, [clearAll])
 
   return (
     <div className="flex h-screen overflow-hidden">

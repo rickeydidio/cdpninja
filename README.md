@@ -1,4 +1,28 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# CDP Ninja
+
+Bulk-create and manage Hightouch and Segment syncs, contracts, and tracking plans. Next.js on Vercel, with API routes acting as a stateless proxy.
+
+## Caching and data handling
+
+| What | Where it lives | How long |
+| --- | --- | --- |
+| API tokens, cookies | This tab's `sessionStorage` (survives reload, not tab close). Sent per request, never stored server-side, never in a cache key | Until tab close or 30 min inactivity |
+| Schema metadata (tracking plans, rules, event contracts) | Vercel Runtime Cache, in the function's region | Up to 10 minutes (`SCHEMA_CACHE_TTL_SECONDS`) |
+| Event payloads, customer data | Never touched by CDP Ninja | n/a |
+
+**How the schema cache works** (`src/lib/server/schema-cache.ts`)
+
+- **Read-through:** GET routes check Runtime Cache first. On a miss they call Segment or Hightouch, and cache only successful responses.
+- **Tenant isolation:** keys and tags use a SHA-256 fingerprint of the credential (`seg:<fingerprint>`, `ht:<fingerprint>`). Only a request carrying the same credential can read an entry.
+- **Invalidation:**
+  1. TTL: every entry expires 10 minutes after it was written.
+  2. On save: any create, update, or delete expires that workspace's tag immediately, so the next read is fresh.
+  3. On disconnect: when credentials clear after 30 min idle, the app calls `DELETE /api/cache`, which expires the workspace's tag. Closing the tab drops credentials immediately; the cached schema then ages out within the 10-minute TTL.
+- **Fast reads, safe writes:** saving an existing tracking plan or contract first re-reads the live version with `?fresh=1` (bypassing the cache) and compares it to what the editor started from. If someone else changed it, a dialog lists the differences and offers "Load latest" or "Overwrite anyway". Nothing is written until the user chooses.
+- **Freshness is visible:** lists show "From cache · fetched N min ago" or "Live". The Refresh (live) button bypasses the cache and re-caches the result.
+- **Completeness:** Segment lists follow cursor pagination to the end before caching, so plans with more than 200 rules load in full.
+- **Diagnostics:** responses carry `x-cdpninja-cache: HIT|MISS|BYPASS`, `x-cdpninja-cached-at`, and `Server-Timing: vendor;dur=<ms>`. Runtime Cache stats (hit rate, tags) are in the Vercel dashboard under Observability, Runtime Cache.
+- **Not cached:** the Hightouch GraphQL proxy (event forwarding), which uses session cookies.
 
 ## Getting Started
 

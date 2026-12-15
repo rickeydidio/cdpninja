@@ -1,11 +1,12 @@
 "use client"
 
-import { useState, useCallback } from "react"
+import { useState, useCallback, useRef } from "react"
 import { useTrackingPlanStore } from "@/store/tracking-plan-store"
 import { useCredentialStore } from "@/store/credential-store"
 import {
   listTrackingPlans,
   listRules,
+  getTrackingPlan,
   createTrackingPlan,
   updateTrackingPlan,
   ruleToFormDef,
@@ -14,6 +15,8 @@ import {
 import type { TrackingPlan, TrackingPlanRule, TrackingPlanFormData } from "@/types"
 import { TrackingPlanForm } from "./tracking-plan-form"
 import { TrackingPlanList } from "./tracking-plan-list"
+import { StaleWriteDialog } from "@/components/shared/stale-write-dialog"
+import { diffTrackingPlan } from "@/lib/drift"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 
@@ -23,6 +26,7 @@ export function TrackingPlanManager() {
 
   const setTrackingPlans = useTrackingPlanStore((s) => s.setTrackingPlans)
   const setListStatus = useTrackingPlanStore((s) => s.setListStatus)
+  const setListMeta = useTrackingPlanStore((s) => s.setListMeta)
   const result = useTrackingPlanStore((s) => s.result)
   const setResult = useTrackingPlanStore((s) => s.setResult)
   const resetResult = useTrackingPlanStore((s) => s.resetResult)
@@ -30,26 +34,36 @@ export function TrackingPlanManager() {
   const [activeTab, setActiveTab] = useState<"create" | "existing">("create")
   const [editingPlan, setEditingPlan] = useState<TrackingPlan | null>(null)
   const [editFormData, setEditFormData] = useState<TrackingPlanFormData | null>(null)
+  // Remounts the form when the editor is reloaded with the latest version
+  const [formVersion, setFormVersion] = useState(0)
+  // What the user started editing from, to detect someone else's changes on save
+  const baseline = useRef<{ plan: TrackingPlan; rules: TrackingPlanRule[] } | null>(null)
+  const [drift, setDrift] = useState<{
+    changes: string[]
+    form: TrackingPlanFormData
+    live: { plan: TrackingPlan; rules: TrackingPlanRule[] }
+  } | null>(null)
 
   // Fetch tracking plans
-  const handleRefresh = useCallback(async () => {
+  const handleRefresh = useCallback(async (fresh = false) => {
     if (!credentials || !hasCredentials) {
       toast.error("Enter Segment credentials first (click the gear icon)")
       return
     }
 
     setListStatus("loading")
-    const res = await listTrackingPlans(credentials)
+    const res = await listTrackingPlans(credentials, { fresh })
 
     if (res.success && res.trackingPlans) {
       setTrackingPlans(res.trackingPlans)
       setListStatus("success")
-      toast.success(`Loaded ${res.trackingPlans.length} tracking plan(s)`)
+      setListMeta({ cachedAt: res.cachedAt ?? Date.now(), fromCache: !!res.cached })
+      toast.success(`Loaded ${res.trackingPlans.length} tracking plan(s)${res.cached ? " (from cache)" : ""}`)
     } else {
       setListStatus("error", res.error)
       toast.error(res.error || "Failed to fetch tracking plans")
     }
-  }, [credentials, hasCredentials, setTrackingPlans, setListStatus])
+  }, [credentials, hasCredentials, setTrackingPlans, setListStatus, setListMeta])
 
   // Load rules for a plan
   const handleLoadRules = useCallback(
@@ -93,16 +107,18 @@ export function TrackingPlanManager() {
         description: plan.description || "",
         rules: rules.map((r, i) => ruleToFormDef(r, i)),
       }
+      baseline.current = { plan, rules }
       setEditingPlan(plan)
       setEditFormData(formData)
+      setFormVersion((v) => v + 1)
       setActiveTab("create")
       resetResult()
     },
     [resetResult]
   )
 
-  // Update an existing tracking plan
-  const handleUpdate = useCallback(
+  // Save an existing tracking plan (no drift check)
+  const performUpdate = useCallback(
     async (form: TrackingPlanFormData) => {
       if (!credentials || !hasCredentials || !editingPlan) return
 
@@ -114,6 +130,7 @@ export function TrackingPlanManager() {
         toast.success(`Tracking plan "${form.name}" updated successfully`)
         setEditingPlan(null)
         setEditFormData(null)
+        baseline.current = null
         handleRefresh()
         setActiveTab("existing")
       } else {
@@ -122,6 +139,37 @@ export function TrackingPlanManager() {
       }
     },
     [credentials, hasCredentials, editingPlan, setResult, handleRefresh]
+  )
+
+  // Before saving, compare against the live plan (bypassing the cache) so we
+  // never overwrite a change someone else made after this edit started.
+  const handleUpdate = useCallback(
+    async (form: TrackingPlanFormData) => {
+      if (!credentials || !hasCredentials || !editingPlan) return
+
+      setResult({ status: "loading" })
+      const [livePlan, liveRules] = await Promise.all([
+        getTrackingPlan(editingPlan.id, credentials, { fresh: true }),
+        listRules(editingPlan.id, credentials, { fresh: true }),
+      ])
+
+      if (!livePlan.success || !livePlan.trackingPlan || !liveRules.success) {
+        setResult({ status: "error", error: livePlan.error || liveRules.error || "Couldn't check the live plan" })
+        toast.error("Couldn't check the live version before saving. Nothing was saved.")
+        return
+      }
+
+      const live = { plan: livePlan.trackingPlan, rules: liveRules.rules ?? [] }
+      const changes = baseline.current ? diffTrackingPlan(baseline.current, live) : []
+      if (changes.length > 0) {
+        setResult({ status: "idle" })
+        setDrift({ changes, form, live })
+        return
+      }
+
+      await performUpdate(form)
+    },
+    [credentials, hasCredentials, editingPlan, setResult, performUpdate]
   )
 
   // Cancel editing
@@ -193,7 +241,7 @@ export function TrackingPlanManager() {
               </div>
             )}
             <TrackingPlanForm
-              key={editingPlan?.id ?? "new"}
+              key={`${editingPlan?.id ?? "new"}:${formVersion}`}
               initialData={editFormData ?? undefined}
               onSubmit={editingPlan ? handleUpdate : handleCreate}
               isSubmitting={isSubmitting}
@@ -203,11 +251,30 @@ export function TrackingPlanManager() {
         ) : (
           <TrackingPlanList
             onEdit={handleStartEdit}
-            onRefresh={handleRefresh}
+            onRefresh={(fresh?: boolean) => handleRefresh(fresh)}
             onLoadRules={handleLoadRules}
           />
         )}
       </div>
+
+      <StaleWriteDialog
+        open={!!drift}
+        itemLabel="tracking plan"
+        changes={drift?.changes ?? []}
+        onCancel={() => setDrift(null)}
+        onReload={() => {
+          if (!drift) return
+          handleStartEdit(drift.live.plan, drift.live.rules)
+          setDrift(null)
+          toast.info("Loaded the latest version. Re-apply your change and save again.")
+        }}
+        onOverwrite={() => {
+          if (!drift) return
+          const form = drift.form
+          setDrift(null)
+          performUpdate(form)
+        }}
+      />
 
       {/* Result feedback */}
       {result.status === "success" && (

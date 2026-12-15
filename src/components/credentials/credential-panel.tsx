@@ -1,10 +1,20 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
+import { toast } from "sonner"
 import { useAppStore } from "@/store/app-store"
 import { useCredentialStore } from "@/store/credential-store"
+import { useTrackingPlanStore } from "@/store/tracking-plan-store"
+import { useContractStore } from "@/store/contract-store"
+import { listTrackingPlans } from "@/lib/segment/tracking-plans"
+import { listContracts } from "@/lib/hightouch/contracts"
 import { cn } from "@/lib/utils"
-import { Settings, X, Eye, EyeOff } from "lucide-react"
+import { Settings, X, Eye, EyeOff, Loader2 } from "lucide-react"
+
+/** Wait this long after the last keystroke before checking the credentials. */
+const AUTO_CONNECT_DEBOUNCE_MS = 700
+
+type CheckState = { status: "idle" | "checking" } | { status: "error"; message: string }
 
 const panelTitles: Record<string, string> = {
   "hightouch:event-forwarding": "Hightouch — Event Forwarding Credentials",
@@ -20,10 +30,88 @@ export function CredentialPanel() {
   const panelKey = `${mode}:${activeSection}`
   const title = panelTitles[panelKey] ?? `${mode === "hightouch" ? "Hightouch" : "Segment"} Credentials`
 
+  const htCreds = useCredentialStore((s) => s.hightouchCredentials)
+  const segCreds = useCredentialStore((s) => s.segmentCredentials)
+  const isComplete = useCredentialStore((s) =>
+    mode === "segment"
+      ? s.hasSegmentCredentials()
+      : activeSection === "contracts"
+        ? s.hasHightouchApiKeyCredentials()
+        : s.hasHightouchCookieCredentials()
+  )
+  const setTrackingPlans = useTrackingPlanStore((s) => s.setTrackingPlans)
+  const setPlanListStatus = useTrackingPlanStore((s) => s.setListStatus)
+  const setPlanListMeta = useTrackingPlanStore((s) => s.setListMeta)
+  const setContracts = useContractStore((s) => s.setContracts)
+  const setContractListStatus = useContractStore((s) => s.setListStatus)
+  const setContractListMeta = useContractStore((s) => s.setListMeta)
+
+  // The credential values this panel edits, as one string to detect changes
+  const fingerprint =
+    mode === "segment"
+      ? `${segCreds?.workspaceSlug ?? ""}|${segCreds?.apiToken ?? ""}`
+      : activeSection === "contracts"
+        ? htCreds?.apiKey ?? ""
+        : `${htCreds?.workspaceId ?? ""}|${htCreds?.htCookie ?? ""}|${htCreds?.htjsUserId ?? ""}`
+
+  const [check, setCheck] = useState<CheckState>({ status: "idle" })
+  const openedWith = useRef<string | null>(null)
+
+  const openPanel = () => {
+    openedWith.current = fingerprint
+    setCheck({ status: "idle" })
+    setIsOpen(true)
+  }
+
+  // Once the user has entered a complete set of credentials, verify them and
+  // close the panel automatically. Opening the panel alone never closes it.
+  useEffect(() => {
+    if (!isOpen || !isComplete || fingerprint === openedWith.current) return
+
+    let cancelled = false
+    const timer = setTimeout(async () => {
+      setCheck({ status: "checking" })
+      let error: string | undefined
+
+      if (mode === "segment" && segCreds) {
+        const res = await listTrackingPlans(segCreds)
+        if (res.success && res.trackingPlans) {
+          setTrackingPlans(res.trackingPlans)
+          setPlanListStatus("success")
+          setPlanListMeta({ cachedAt: res.cachedAt ?? Date.now(), fromCache: !!res.cached })
+        } else error = res.error
+      } else if (mode === "hightouch" && activeSection === "contracts" && htCreds) {
+        const res = await listContracts(htCreds.apiKey)
+        if (res.success && res.contracts) {
+          setContracts(res.contracts)
+          setContractListStatus("success")
+          setContractListMeta({ cachedAt: res.cachedAt ?? Date.now(), fromCache: !!res.cached })
+        } else error = res.error
+      }
+      // Event forwarding cookies have no cheap check endpoint: close once complete.
+
+      if (cancelled) return
+      if (error) {
+        setCheck({ status: "error", message: error })
+        return
+      }
+      setCheck({ status: "idle" })
+      setIsOpen(false)
+      toast.success("Connected")
+    }, AUTO_CONNECT_DEBOUNCE_MS)
+
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+    // Re-run only when the entered values change
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fingerprint, isOpen, isComplete])
+
   return (
     <>
       <button
-        onClick={() => setIsOpen(true)}
+        onClick={openPanel}
         className="rounded-md p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         title="Settings"
       >
@@ -46,6 +134,16 @@ export function CredentialPanel() {
             {mode === "hightouch" && activeSection === "event-forwarding" && <HightouchCookieForm />}
             {mode === "hightouch" && activeSection === "contracts" && <HightouchApiKeyForm />}
             {mode === "segment" && <SegmentForm />}
+            {check.status === "checking" && (
+              <p className="mt-4 flex items-center gap-2 text-xs text-muted-foreground">
+                <Loader2 className="h-3.5 w-3.5 animate-spin" /> Checking connection…
+              </p>
+            )}
+            {check.status === "error" && (
+              <p className="mt-4 text-xs text-destructive break-words">
+                Couldn&apos;t connect: {check.message.slice(0, 200)}
+              </p>
+            )}
           </div>
         </div>
       )}
@@ -97,7 +195,7 @@ function HightouchCookieForm() {
         onToggleShow={() => setShowUserId(!showUserId)}
       />
       <p className="text-[11px] text-muted-foreground">
-        Credentials are stored in memory only and cleared on page close or 30 min inactivity.
+        Credentials stay in this browser tab only (they survive a reload) and clear when the tab closes or after 30 min inactivity. Schema metadata (never tokens or customer data) is cached server-side for up to 10 min.
       </p>
     </div>
   )
@@ -131,7 +229,7 @@ function HightouchApiKeyForm() {
         onToggleShow={() => setShowKey(!showKey)}
       />
       <p className="text-[11px] text-muted-foreground">
-        Credentials are stored in memory only and cleared on page close or 30 min inactivity.
+        Credentials stay in this browser tab only (they survive a reload) and clear when the tab closes or after 30 min inactivity. Schema metadata (never tokens or customer data) is cached server-side for up to 10 min.
       </p>
     </div>
   )
@@ -168,7 +266,7 @@ function SegmentForm() {
         onToggleShow={() => setShowToken(!showToken)}
       />
       <p className="text-[11px] text-muted-foreground">
-        Credentials are stored in memory only and cleared on page close or 30 min inactivity.
+        Credentials stay in this browser tab only (they survive a reload) and clear when the tab closes or after 30 min inactivity. Schema metadata (never tokens or customer data) is cached server-side for up to 10 min.
       </p>
     </div>
   )

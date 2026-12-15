@@ -1,10 +1,11 @@
 "use client"
 
-import { useState, useCallback } from "react"
+import { useState, useCallback, useRef } from "react"
 import { useContractStore } from "@/store/contract-store"
 import { useCredentialStore } from "@/store/credential-store"
 import {
   listContracts,
+  getContract,
   createContract,
   updateContract,
   contractEventToFormDef,
@@ -13,6 +14,8 @@ import {
 import type { Contract, ContractFormData } from "@/types"
 import { ContractForm } from "./contract-form"
 import { ContractList } from "./contract-list"
+import { StaleWriteDialog } from "@/components/shared/stale-write-dialog"
+import { diffContract } from "@/lib/drift"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 
@@ -22,6 +25,7 @@ export function ContractManager() {
 
   const setContracts = useContractStore((s) => s.setContracts)
   const setListStatus = useContractStore((s) => s.setListStatus)
+  const setListMeta = useContractStore((s) => s.setListMeta)
   const result = useContractStore((s) => s.result)
   const setResult = useContractStore((s) => s.setResult)
   const resetResult = useContractStore((s) => s.resetResult)
@@ -29,26 +33,32 @@ export function ContractManager() {
   const [activeTab, setActiveTab] = useState<"create" | "existing">("create")
   const [editingContract, setEditingContract] = useState<Contract | null>(null)
   const [editFormData, setEditFormData] = useState<ContractFormData | null>(null)
+  // Remounts the form when the editor is reloaded with the latest version
+  const [formVersion, setFormVersion] = useState(0)
+  // What the user started editing from, to detect someone else's changes on save
+  const baseline = useRef<Contract | null>(null)
+  const [drift, setDrift] = useState<{ changes: string[]; form: ContractFormData; live: Contract } | null>(null)
 
   // Fetch contracts from API
-  const handleRefresh = useCallback(async () => {
+  const handleRefresh = useCallback(async (fresh = false) => {
     if (!credentials?.apiKey || !hasCredentials) {
       toast.error("Enter your Hightouch API key first (click the gear icon)")
       return
     }
 
     setListStatus("loading")
-    const res = await listContracts(credentials.apiKey)
+    const res = await listContracts(credentials.apiKey, { fresh })
 
     if (res.success && res.contracts) {
       setContracts(res.contracts)
       setListStatus("success")
-      toast.success(`Loaded ${res.contracts.length} contract(s)`)
+      setListMeta({ cachedAt: res.cachedAt ?? Date.now(), fromCache: !!res.cached })
+      toast.success(`Loaded ${res.contracts.length} contract(s)${res.cached ? " (from cache)" : ""}`)
     } else {
       setListStatus("error", res.error)
       toast.error(res.error || "Failed to fetch contracts")
     }
-  }, [credentials, hasCredentials, setContracts, setListStatus])
+  }, [credentials, hasCredentials, setContracts, setListStatus, setListMeta])
 
   // Create a new contract
   const handleCreate = useCallback(
@@ -83,14 +93,16 @@ export function ContractManager() {
       eventSourceIds: contract.eventSources.map((s) => s.id).join(", "),
       events: contract.events.map((e, i) => contractEventToFormDef(e, i)),
     }
+    baseline.current = contract
     setEditingContract(contract)
     setEditFormData(formData)
+    setFormVersion((v) => v + 1)
     setActiveTab("create")
     resetResult()
   }, [resetResult])
 
-  // Update an existing contract
-  const handleUpdate = useCallback(
+  // Save an existing contract (no drift check)
+  const performUpdate = useCallback(
     async (form: ContractFormData) => {
       if (!credentials?.apiKey || !hasCredentials || !editingContract) return
 
@@ -102,6 +114,7 @@ export function ContractManager() {
         toast.success(`Contract "${form.name}" updated successfully`)
         setEditingContract(null)
         setEditFormData(null)
+        baseline.current = null
         handleRefresh()
         setActiveTab("existing")
       } else {
@@ -110,6 +123,32 @@ export function ContractManager() {
       }
     },
     [credentials, hasCredentials, editingContract, setResult, handleRefresh]
+  )
+
+  // Before saving, compare against the live contract (bypassing the cache) so we
+  // never overwrite a change someone else made after this edit started.
+  const handleUpdate = useCallback(
+    async (form: ContractFormData) => {
+      if (!credentials?.apiKey || !hasCredentials || !editingContract) return
+
+      setResult({ status: "loading" })
+      const live = await getContract(editingContract.id, credentials.apiKey, { fresh: true })
+      if (!live.success || !live.contract) {
+        setResult({ status: "error", error: live.error || "Couldn't check the live contract" })
+        toast.error("Couldn't check the live version before saving. Nothing was saved.")
+        return
+      }
+
+      const changes = baseline.current ? diffContract(baseline.current, live.contract) : []
+      if (changes.length > 0) {
+        setResult({ status: "idle" })
+        setDrift({ changes, form, live: live.contract })
+        return
+      }
+
+      await performUpdate(form)
+    },
+    [credentials, hasCredentials, editingContract, setResult, performUpdate]
   )
 
   // Cancel editing
@@ -183,7 +222,7 @@ export function ContractManager() {
               </div>
             )}
             <ContractForm
-              key={editingContract?.id ?? "new"}
+              key={`${editingContract?.id ?? "new"}:${formVersion}`}
               initialData={editFormData ?? undefined}
               onSubmit={editingContract ? handleUpdate : handleCreate}
               isSubmitting={isSubmitting}
@@ -191,9 +230,28 @@ export function ContractManager() {
             />
           </>
         ) : (
-          <ContractList onEdit={handleStartEdit} onRefresh={handleRefresh} />
+          <ContractList onEdit={handleStartEdit} onRefresh={(fresh?: boolean) => handleRefresh(fresh)} />
         )}
       </div>
+
+      <StaleWriteDialog
+        open={!!drift}
+        itemLabel="contract"
+        changes={drift?.changes ?? []}
+        onCancel={() => setDrift(null)}
+        onReload={() => {
+          if (!drift) return
+          handleStartEdit(drift.live)
+          setDrift(null)
+          toast.info("Loaded the latest version. Re-apply your change and save again.")
+        }}
+        onOverwrite={() => {
+          if (!drift) return
+          const form = drift.form
+          setDrift(null)
+          performUpdate(form)
+        }}
+      />
 
       {/* Result feedback */}
       {result.status === "success" && (
