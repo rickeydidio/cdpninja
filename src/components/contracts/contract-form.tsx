@@ -5,6 +5,8 @@ import type { ContractFormData, ContractEventDef, ViolationAction } from "@/type
 import { createEmptyEvent, createDefaultFormData, createEmptyProperty, formDataToPayload } from "@/lib/hightouch/contracts"
 import { EventEditor } from "./event-editor"
 import { ContractCsvHandler } from "./contract-csv-handler"
+import { RecommendButton } from "@/components/lifecycle/recommend-button"
+import { snapshotFromContract } from "@/lib/lifecycle/plan"
 import { cn } from "@/lib/utils"
 import { Plus, Eye, EyeOff, Send } from "lucide-react"
 
@@ -144,6 +146,10 @@ export function ContractForm({ initialData, onSubmit, isSubmitting, submitLabel 
             </p>
           </div>
           <div className="flex items-center gap-2">
+            <RecommendButton
+              getPlan={() => snapshotFromContract(form)}
+              disabled={snapshotFromContract(form).events.length === 0}
+            />
             <ContractCsvHandler events={form.events} onImport={handleCsvImport} />
             <button
               type="button"

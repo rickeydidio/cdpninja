@@ -5,6 +5,8 @@ import type { TrackingPlanFormData, TrackingPlanRuleDef } from "@/types"
 import { createEmptyRule, createDefaultFormData, rulesToPayload, formDataToCreatePayload } from "@/lib/segment/tracking-plans"
 import { RuleEditor } from "./rule-editor"
 import { TrackingPlanCsvHandler } from "./tracking-plan-csv-handler"
+import { RecommendButton } from "@/components/lifecycle/recommend-button"
+import { snapshotFromTrackingPlan } from "@/lib/lifecycle/plan"
 import { cn } from "@/lib/utils"
 import { Plus, Eye, EyeOff, Send } from "lucide-react"
 
@@ -122,6 +124,10 @@ export function TrackingPlanForm({ initialData, onSubmit, isSubmitting, submitLa
             </p>
           </div>
           <div className="flex items-center gap-2">
+            <RecommendButton
+              getPlan={() => snapshotFromTrackingPlan(form)}
+              disabled={snapshotFromTrackingPlan(form).events.length === 0}
+            />
             <TrackingPlanCsvHandler rules={form.rules} onImport={handleCsvImport} />
             <button
               type="button"

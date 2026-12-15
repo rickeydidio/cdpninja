@@ -24,6 +24,18 @@ Bulk-create and manage Hightouch and Segment syncs, contracts, and tracking plan
 - **Diagnostics:** responses carry `x-cdpninja-cache: HIT|MISS|BYPASS`, `x-cdpninja-cached-at`, and `Server-Timing: vendor;dur=<ms>`. Runtime Cache stats (hit rate, tags) are in the Vercel dashboard under Observability, Runtime Cache.
 - **Not cached:** the Hightouch GraphQL proxy (event forwarding), which uses session cookies.
 
+## Lifecycle recommendations agent
+
+The **✨ Recommend** button on a Segment tracking plan or Hightouch contract opens a side panel with lifecycle marketing recommendations for the plan in the editor (loaded or CSV-imported):
+
+- **Top 5 events** by lifecycle marketing value, each with **2 next-best properties** to add.
+- **2 next-best new events** the plan is missing.
+- **Use cases**, split into **Ready now** (works with today's plan) and **Unlocked with small additions** (needs the suggested properties or events).
+
+**How it works.** `POST /api/agents/lifecycle` runs an AI SDK 7 `ToolLoopAgent` on Claude (`@ai-sdk/anthropic`) and streams the result to the panel. The agent's tools only read a snapshot of the plan sent in the request. Recording tools validate every answer against that snapshot: an event that isn't in the plan can't be a top event, a property the event already has can't be suggested, and the server (not the model) decides whether a use case is "ready" or "unlocked", rejecting any that need something neither tracked nor recommended. The agent never calls Segment or Hightouch, never receives credentials, and recommendations are display-only: nothing is added to the plan.
+
+**Setup.** Add `ANTHROPIC_API_KEY` in Vercel, Project Settings, Environment Variables, then redeploy. Optional: `LIFECYCLE_AGENT_MODEL` (default `claude-sonnet-5-5`). Without the key the panel shows a setup message.
+
 ## Getting Started
 
 First, run the development server:
