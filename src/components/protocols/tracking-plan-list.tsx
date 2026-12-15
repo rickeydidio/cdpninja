@@ -7,10 +7,14 @@ import { cn } from "@/lib/utils"
 import { CacheAge } from "@/components/shared/cache-age"
 import { ChevronDown, RefreshCw, BookOpen, AlertCircle } from "lucide-react"
 
+type CacheMeta = { cachedAt: number; fromCache: boolean }
+
+export type LoadedRules = { rules: TrackingPlanRule[]; meta: CacheMeta | null }
+
 interface TrackingPlanListProps {
   onEdit: (plan: TrackingPlan, rules: TrackingPlanRule[]) => void
   onRefresh: (fresh?: boolean) => void
-  onLoadRules: (planId: string) => Promise<TrackingPlanRule[]>
+  onLoadRules: (planId: string, fresh?: boolean) => Promise<LoadedRules>
 }
 
 export function TrackingPlanList({ onEdit, onRefresh, onLoadRules }: TrackingPlanListProps) {
@@ -87,7 +91,7 @@ export function TrackingPlanList({ onEdit, onRefresh, onLoadRules }: TrackingPla
 
       {trackingPlans.map((plan) => (
         <TrackingPlanCard
-          key={plan.id}
+          key={`${plan.id}:${listMeta?.cachedAt ?? 0}`}
           plan={plan}
           onEdit={(rules) => onEdit(plan, rules)}
           onLoadRules={onLoadRules}
@@ -104,27 +108,30 @@ function TrackingPlanCard({
 }: {
   plan: TrackingPlan
   onEdit: (rules: TrackingPlanRule[]) => void
-  onLoadRules: (planId: string) => Promise<TrackingPlanRule[]>
+  onLoadRules: (planId: string, fresh?: boolean) => Promise<LoadedRules>
 }) {
   const [isExpanded, setIsExpanded] = useState(false)
   const [rules, setRules] = useState<TrackingPlanRule[]>([])
+  const [rulesMeta, setRulesMeta] = useState<CacheMeta | null>(null)
   const [rulesLoaded, setRulesLoaded] = useState(false)
   const [loadingRules, setLoadingRules] = useState(false)
+
+  const loadRules = async (fresh?: boolean) => {
+    setLoadingRules(true)
+    try {
+      const loaded = await onLoadRules(plan.id, fresh)
+      setRules(loaded.rules)
+      setRulesMeta(loaded.meta)
+      setRulesLoaded(true)
+    } finally {
+      setLoadingRules(false)
+    }
+  }
 
   const handleExpand = async () => {
     const newExpanded = !isExpanded
     setIsExpanded(newExpanded)
-
-    if (newExpanded && !rulesLoaded) {
-      setLoadingRules(true)
-      try {
-        const loadedRules = await onLoadRules(plan.id)
-        setRules(loadedRules)
-        setRulesLoaded(true)
-      } finally {
-        setLoadingRules(false)
-      }
-    }
+    if (newExpanded && !rulesLoaded) await loadRules()
   }
 
   return (
@@ -163,6 +170,21 @@ function TrackingPlanCard({
             </div>
           </div>
 
+          {/* Rules freshness */}
+          {rulesLoaded && !loadingRules && (
+            <div className="flex items-center justify-between">
+              <CacheAge meta={rulesMeta} />
+              <button
+                type="button"
+                onClick={() => loadRules(true)}
+                className="flex items-center gap-1 text-[11px] font-medium text-muted-foreground hover:text-foreground"
+              >
+                <RefreshCw className="h-3 w-3" />
+                Reload rules (live)
+              </button>
+            </div>
+          )}
+
           {/* Rules */}
           {loadingRules ? (
             <div className="flex items-center gap-2 py-2 text-xs text-muted-foreground">
@@ -189,6 +211,7 @@ function TrackingPlanCard({
             >
               Edit this tracking plan
             </button>
+            <span className="ml-2 text-[11px] text-muted-foreground">Opens the live version</span>
           </div>
         </div>
       )}

@@ -14,7 +14,7 @@ import {
 } from "@/lib/segment/tracking-plans"
 import type { TrackingPlan, TrackingPlanRule, TrackingPlanFormData } from "@/types"
 import { TrackingPlanForm } from "./tracking-plan-form"
-import { TrackingPlanList } from "./tracking-plan-list"
+import { TrackingPlanList, type LoadedRules } from "./tracking-plan-list"
 import { StaleWriteDialog } from "@/components/shared/stale-write-dialog"
 import { diffTrackingPlan } from "@/lib/drift"
 import { cn } from "@/lib/utils"
@@ -27,6 +27,7 @@ export function TrackingPlanManager() {
   const setTrackingPlans = useTrackingPlanStore((s) => s.setTrackingPlans)
   const setListStatus = useTrackingPlanStore((s) => s.setListStatus)
   const setListMeta = useTrackingPlanStore((s) => s.setListMeta)
+  const listMeta = useTrackingPlanStore((s) => s.listMeta)
   const result = useTrackingPlanStore((s) => s.result)
   const setResult = useTrackingPlanStore((s) => s.setResult)
   const resetResult = useTrackingPlanStore((s) => s.resetResult)
@@ -65,15 +66,6 @@ export function TrackingPlanManager() {
     }
   }, [credentials, hasCredentials, setTrackingPlans, setListStatus, setListMeta])
 
-  // Load rules for a plan
-  const handleLoadRules = useCallback(
-    async (planId: string): Promise<TrackingPlanRule[]> => {
-      if (!credentials || !hasCredentials) return []
-      const res = await listRules(planId, credentials)
-      return res.success && res.rules ? res.rules : []
-    },
-    [credentials, hasCredentials]
-  )
 
   // Create a new tracking plan
   const handleCreate = useCallback(
@@ -115,6 +107,46 @@ export function TrackingPlanManager() {
       resetResult()
     },
     [resetResult]
+  )
+
+  // Load rules for a plan. After "Refresh (live)" the list is live, so the
+  // rules are pulled live too; otherwise they may come from the server cache.
+  const handleLoadRules = useCallback(
+    async (planId: string, fresh?: boolean): Promise<LoadedRules> => {
+      if (!credentials || !hasCredentials) return { rules: [], meta: null }
+      const useFresh = fresh ?? listMeta?.fromCache === false
+      const res = await listRules(planId, credentials, { fresh: useFresh })
+      if (!res.success) {
+        toast.error(res.error || "Failed to load rules")
+        return { rules: [], meta: null }
+      }
+      return {
+        rules: res.rules ?? [],
+        meta: { cachedAt: res.cachedAt ?? Date.now(), fromCache: !!res.cached },
+      }
+    },
+    [credentials, hasCredentials, listMeta]
+  )
+
+  // Editing always starts from the live plan and rules, so the editor never
+  // opens on a cached copy.
+  const handleEditLive = useCallback(
+    async (plan: TrackingPlan, cachedRules: TrackingPlanRule[]) => {
+      if (!credentials || !hasCredentials) return
+      const toastId = toast.loading("Loading the live tracking plan...")
+      const [livePlan, liveRules] = await Promise.all([
+        getTrackingPlan(plan.id, credentials, { fresh: true }),
+        listRules(plan.id, credentials, { fresh: true }),
+      ])
+      toast.dismiss(toastId)
+      if (livePlan.success && livePlan.trackingPlan && liveRules.success) {
+        handleStartEdit(livePlan.trackingPlan, liveRules.rules ?? [])
+      } else {
+        toast.error("Couldn't load the live version, so the editor opened the cached copy.")
+        handleStartEdit(plan, cachedRules)
+      }
+    },
+    [credentials, hasCredentials, handleStartEdit]
   )
 
   // Save an existing tracking plan (no drift check)
@@ -250,7 +282,7 @@ export function TrackingPlanManager() {
           </>
         ) : (
           <TrackingPlanList
-            onEdit={handleStartEdit}
+            onEdit={handleEditLive}
             onRefresh={(fresh?: boolean) => handleRefresh(fresh)}
             onLoadRules={handleLoadRules}
           />
