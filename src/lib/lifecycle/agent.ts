@@ -234,7 +234,7 @@ export function createLifecycleAgent(plan: PlanSnapshot) {
     model: anthropic(LIFECYCLE_MODEL),
     instructions: INSTRUCTIONS,
     tools,
-    stopWhen: isStepCount(30),
+    stopWhen: isStepCount(20),
     maxOutputTokens: 4096,
   })
 }

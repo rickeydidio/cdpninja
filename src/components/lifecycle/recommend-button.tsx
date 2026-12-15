@@ -38,7 +38,7 @@ export function RecommendButton({ getPlan, disabled }: { getPlan: () => PlanSnap
           <RecommendationsPanel
             open={open}
             onClose={() => setOpen(false)}
-            onRerun={() => recs.run(getPlan())}
+            onRerun={(opts) => recs.run(getPlan(), opts)}
             state={recs}
           />,
           document.body

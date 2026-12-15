@@ -34,7 +34,19 @@ The **✨ Recommend** button on a Segment tracking plan or Hightouch contract op
 
 **How it works.** `POST /api/agents/lifecycle` runs an AI SDK 7 `ToolLoopAgent` on Claude (`@ai-sdk/anthropic`) and streams the result to the panel. The agent's tools only read a snapshot of the plan sent in the request. Recording tools validate every answer against that snapshot: an event that isn't in the plan can't be a top event, a property the event already has can't be suggested, and the server (not the model) decides whether a use case is "ready" or "unlocked", rejecting any that need something neither tracked nor recommended. The agent never calls Segment or Hightouch, never receives credentials, and recommendations are display-only: nothing is added to the plan.
 
-**Setup.** Add `ANTHROPIC_API_KEY` in Vercel, Project Settings, Environment Variables, then redeploy. Optional: `LIFECYCLE_AGENT_MODEL` (default `claude-sonnet-5-5`). Without the key the panel shows a setup message.
+**Spend guards** (`src/lib/server/agent-limits.ts`), so the Anthropic key isn't hit over and over:
+
+| Guard | Default | Env var |
+| --- | --- | --- |
+| Result cache: the same plan (by content hash) returns the saved result with no model call and no rate-limit hit | 24 hours | n/a |
+| Fresh runs per visitor (hashed IP) per hour | 5 | `LIFECYCLE_RUNS_PER_HOUR` |
+| Fresh runs per day, everyone combined | 50 | `LIFECYCLE_RUNS_PER_DAY` |
+| Access code required for fresh runs | off | `LIFECYCLE_ACCESS_CODE` |
+| Agent caps | 20 steps, 4,096 output tokens per step, 4 min per run | n/a |
+
+"Re-run" in the panel skips the result cache and counts as a fresh run. Counters live in Vercel Runtime Cache, so they're a soft limit; set a monthly spend limit in the Anthropic Console as the hard backstop.
+
+**Setup.** Add `ANTHROPIC_API_KEY` in Vercel, Project Settings, Environment Variables, then redeploy. Optional: `LIFECYCLE_AGENT_MODEL` (default `claude-sonnet-5-5`) and the limit variables above. Without the key the panel shows a setup message.
 
 ## Getting Started
 

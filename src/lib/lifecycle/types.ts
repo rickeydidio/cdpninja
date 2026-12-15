@@ -69,3 +69,13 @@ export interface UseCase {
   /** The recommended additions this use case depends on (only when unlocked) */
   unlockedBy: string[]
 }
+
+/** Sent with each run's first chunk */
+export interface RunMetadata {
+  /** When this result was generated (epoch ms) */
+  cachedAt: number
+  /** True when served from the 24h result cache (no model call, no rate limit) */
+  fromCache: boolean
+  /** Fresh runs this visitor has left this hour (fresh runs only) */
+  runsLeftThisHour?: number
+}

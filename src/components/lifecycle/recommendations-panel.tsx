@@ -6,7 +6,7 @@ import { DefaultChatTransport } from "ai"
 import { Sparkles, X, RotateCcw, Square, Loader2, ArrowRight, Info, Plus, Lock, CheckCircle2 } from "lucide-react"
 import type { LifecycleAgentUIMessage } from "@/lib/lifecycle/agent"
 import type { PlanSnapshot } from "@/lib/lifecycle/plan"
-import type { EventRecommendation, PropertyRecommendation, SuggestedProperty, TopEvent, UseCase } from "@/lib/lifecycle/types"
+import type { EventRecommendation, PropertyRecommendation, RunMetadata, SuggestedProperty, TopEvent, UseCase } from "@/lib/lifecycle/types"
 import { cn } from "@/lib/utils"
 
 type Tab = "use-cases" | "properties" | "events"
@@ -18,6 +18,7 @@ interface Results {
   useCases: UseCase[]
   summary: string
   activity: string | null
+  meta: RunMetadata | null
 }
 
 const ACTIVITY: Record<string, string> = {
@@ -32,9 +33,10 @@ const ACTIVITY: Record<string, string> = {
 
 /** Pull the accepted (server-validated) results out of the streamed message */
 function collect(messages: LifecycleAgentUIMessage[]): Results {
-  const r: Results = { topEvents: [], propertyRecs: [], eventRecs: [], useCases: [], summary: "", activity: null }
+  const r: Results = { topEvents: [], propertyRecs: [], eventRecs: [], useCases: [], summary: "", activity: null, meta: null }
   const last = [...messages].reverse().find((m) => m.role === "assistant")
   if (!last) return r
+  r.meta = (last.metadata as RunMetadata | undefined) ?? null
   const texts: string[] = []
   for (const part of last.parts) {
     if (part.type === "text") {
@@ -65,41 +67,54 @@ function collect(messages: LifecycleAgentUIMessage[]): Results {
   return r
 }
 
-function errorText(error: Error | undefined): string | null {
+function parseError(error: Error | undefined): { text: string; code?: string } | null {
   if (!error) return null
   try {
     const parsed = JSON.parse(error.message)
-    if (parsed?.error) return parsed.error
+    if (parsed?.error) return { text: parsed.error, code: parsed.code }
   } catch {
     /* not JSON */
   }
-  return error.message || "Something went wrong."
+  return { text: error.message || "Something went wrong." }
+}
+
+const CODE_KEY = "cdpninja-lifecycle-access-code"
+
+function ago(ms: number): string {
+  const min = Math.round((Date.now() - ms) / 60000)
+  if (min < 1) return "just now"
+  if (min < 60) return `${min} min ago`
+  return `${Math.round(min / 60)} h ago`
 }
 
 /** Runs the agent and exposes the validated results as they stream in */
 export function useLifecycleRecommendations() {
   const [plan, setPlan] = useState<{ name: string; size: number } | null>(null)
-  const { messages, sendMessage, setMessages, status, stop, error, clearError } = useChat<LifecycleAgentUIMessage>({
-    transport: new DefaultChatTransport({ api: "/api/agents/lifecycle" }),
+  const { messages, sendMessage, status, stop, error, clearError } = useChat<LifecycleAgentUIMessage>({
+    transport: new DefaultChatTransport({
+      api: "/api/agents/lifecycle",
+      // The server runs a fixed prompt; only send the plan and options, not the chat history
+      prepareSendMessagesRequest: ({ body }) => ({ body: body ?? {} }),
+    }),
   })
   const results = useMemo(() => collect(messages), [messages])
 
-  const run = (snapshot: PlanSnapshot) => {
+  const running = status === "submitted" || status === "streaming"
+
+  /** fresh: skip the server's result cache (counts against the rate limit) */
+  const run = (snapshot: PlanSnapshot, opts: { fresh?: boolean; accessCode?: string } = {}) => {
+    if (running) return
+    if (opts.accessCode) sessionStorage.setItem(CODE_KEY, opts.accessCode)
+    const accessCode = opts.accessCode ?? sessionStorage.getItem(CODE_KEY) ?? undefined
     setPlan({ name: snapshot.name, size: snapshot.events.length })
     clearError()
-    setMessages([])
+    // Previous results stay visible until the new run starts streaming, and
+    // stay put if it's refused (rate limit, access code)
     // The server ignores the message text; it runs a fixed prompt over `plan`
-    sendMessage({ text: "Recommend" }, { body: { plan: snapshot } })
+    sendMessage({ text: "Recommend" }, { body: { plan: snapshot, fresh: !!opts.fresh, accessCode } })
   }
 
-  return {
-    results,
-    plan,
-    running: status === "submitted" || status === "streaming",
-    error: errorText(error),
-    run,
-    stop,
-  }
+  return { results, plan, running, error: parseError(error), run, stop }
 }
 
 export type LifecycleRecommendations = ReturnType<typeof useLifecycleRecommendations>
@@ -112,16 +127,17 @@ export function RecommendationsPanel({
 }: {
   open: boolean
   onClose: () => void
-  onRerun: () => void
+  onRerun: (opts?: { fresh?: boolean; accessCode?: string }) => void
   state: LifecycleRecommendations
 }) {
   const [tab, setTab] = useState<Tab>("use-cases")
   const { results, running, stop, plan } = state
   const planName = plan?.name
   const planSize = plan?.size ?? 0
-  const run = () => {
+  const [code, setCode] = useState("")
+  const run = (opts?: { fresh?: boolean; accessCode?: string }) => {
     setTab("use-cases")
-    onRerun()
+    onRerun(opts)
   }
 
   // Close on Escape
@@ -156,6 +172,14 @@ export function RecommendationsPanel({
             {planName && (
               <p className="mt-0.5 text-xs text-muted-foreground">
                 {planName} · {planSize} event{planSize === 1 ? "" : "s"} analyzed
+                {results.meta && !running && (
+                  <>
+                    {" · "}
+                    {results.meta.fromCache ? `saved result from ${ago(results.meta.cachedAt)}` : "fresh run"}
+                    {results.meta.runsLeftThisHour !== undefined &&
+                      ` · ${results.meta.runsLeftThisHour} fresh run${results.meta.runsLeftThisHour === 1 ? "" : "s"} left this hour`}
+                  </>
+                )}
               </p>
             )}
           </div>
@@ -165,7 +189,10 @@ export function RecommendationsPanel({
                 <Square className="h-3 w-3" /> Stop
               </button>
             ) : (
-              <button onClick={run} className="flex items-center gap-1 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground">
+              <button
+                onClick={() => run({ fresh: true })}
+                title="Run the agent again instead of using the saved result (counts toward the hourly limit)"
+                className="flex items-center whitespace-nowrap gap-1 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground">
                 <RotateCcw className="h-3 w-3" /> Re-run
               </button>
             )}
@@ -189,8 +216,30 @@ export function RecommendationsPanel({
             {results.activity ?? "Starting the agent"}…
           </div>
         )}
-        {err && (
-          <div className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">{err}</div>
+        {err?.code === "access_code" ? (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (code.trim()) run({ accessCode: code.trim() })
+            }}
+            className="flex items-center gap-2 rounded-md border border-border bg-muted/40 p-2"
+          >
+            <input
+              type="password"
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              placeholder="Access code"
+              aria-label="Access code"
+              className="flex-1 rounded-md border border-input bg-background px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-ring"
+            />
+            <button type="submit" className="rounded-md bg-primary px-3 py-1 text-xs font-medium text-primary-foreground">
+              Run
+            </button>
+          </form>
+        ) : (
+          err && (
+            <div className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">{err.text}</div>
+          )
         )}
 
         {/* Tabs */}
