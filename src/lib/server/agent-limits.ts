@@ -74,7 +74,7 @@ export async function setCachedRun(key: string, message: UIMessage): Promise<voi
 // ── 2 + 3. Rate limits ──
 
 export type RateCheck =
-  | { ok: true; runsLeftThisHour: number }
+  | { ok: true; runsLeftThisHour: number; refund: () => Promise<void> }
   | { ok: false; error: string; retryAfterSeconds: number }
 
 async function read(key: string): Promise<number> {
@@ -125,7 +125,21 @@ export async function takeRun(request: Request): Promise<RateCheck> {
     write(dayKey, dayCount + 1, 26 * 3600, "lifecycle:rl-day"),
     write(hourKey, hourCount + 1, 3700, "lifecycle:rl-hour"),
   ])
-  return { ok: true, runsLeftThisHour: Math.max(0, LIMITS.perHour - hourCount - 1) }
+
+  // Give the slot back when the run fails (bad key, no credit, provider error),
+  // so errors never use up anyone's limit. Runs once at most.
+  let refunded = false
+  const refund = async () => {
+    if (refunded) return
+    refunded = true
+    const [d, h] = await Promise.all([read(dayKey), read(hourKey)])
+    await Promise.all([
+      write(dayKey, Math.max(0, d - 1), 26 * 3600, "lifecycle:rl-day"),
+      write(hourKey, Math.max(0, h - 1), 3700, "lifecycle:rl-hour"),
+    ])
+  }
+
+  return { ok: true, runsLeftThisHour: Math.max(0, LIMITS.perHour - hourCount - 1), refund }
 }
 
 // ── 4. Access code ──

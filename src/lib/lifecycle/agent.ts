@@ -22,8 +22,8 @@ import {
 export const LIFECYCLE_PROVIDER: "anthropic" | "gateway" = process.env.ANTHROPIC_API_KEY ? "anthropic" : "gateway"
 export const LIFECYCLE_MODEL =
   LIFECYCLE_PROVIDER === "anthropic"
-    ? process.env.LIFECYCLE_AGENT_MODEL || "claude-sonnet-5-5"
-    : process.env.LIFECYCLE_GATEWAY_MODEL || "anthropic/claude-sonnet-5.5"
+    ? process.env.LIFECYCLE_MODEL || process.env.LIFECYCLE_AGENT_MODEL || "claude-sonnet-5-5"
+    : process.env.LIFECYCLE_MODEL || process.env.LIFECYCLE_GATEWAY_MODEL || "anthropic/claude-sonnet-5.5"
 
 /** True when some model credential is available (OIDC is automatic on Vercel) */
 export const modelConfigured = () =>

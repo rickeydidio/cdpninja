@@ -107,9 +107,12 @@ export async function POST(request: NextRequest) {
     onFinish: async ({ responseMessage, isAborted, finishReason }) => {
       // Cache only complete runs, so a stopped or failed run can be retried
       if (!isAborted && finishReason === "stop") await setCachedRun(key, responseMessage)
+      // A run that ended in an error doesn't count toward the limits
+      else if (!isAborted && finishReason === "error") await rate.refund()
     },
     onError: (error) => {
       console.error("[lifecycle-agent]", error)
+      void rate.refund()
       const msg = error instanceof Error ? error.message : String(error)
       if (/free tier|restricted|customer_verification/i.test(msg))
         return "AI Gateway's free credits don't cover this Claude model. Add ANTHROPIC_API_KEY in Vercel or buy AI Gateway credits."
